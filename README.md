@@ -1,4 +1,8 @@
-# SkyCell
+<p align="center">
+  <img src="docs/icon_pixel.png" width="108" alt="SkyCell Pixel Icon" />
+</p>
+
+<h1 align="center">SkyCell</h1>
 
 <p align="center">
   <strong>一款採用 Material Design 3 風格打造的 Android 雙卡 4G/5G 頻段與多國 GNSS 衛星訊號監測工具</strong>
