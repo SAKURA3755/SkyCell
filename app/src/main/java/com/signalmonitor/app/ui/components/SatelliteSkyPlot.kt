@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.signalmonitor.app.gnss.GnssDecoder
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import com.signalmonitor.app.ui.theme.SignalExcellentColor
 import com.signalmonitor.app.ui.theme.SignalFairColor
 import com.signalmonitor.app.ui.theme.SignalGoodColor
@@ -61,12 +62,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 fun constellationColor(constellation: SatelliteConstellation): Color = when (constellation) {
-    SatelliteConstellation.BEIDOU -> Color(0xFFE53935)   // 中国红
-    SatelliteConstellation.GPS -> Color(0xFF1E88E5)      // 天际蓝
-    SatelliteConstellation.GLONASS -> Color(0xFF2E9E6B)  // 翠绿
-    SatelliteConstellation.GALILEO -> Color(0xFF8E24AA)  // 星紫
-    SatelliteConstellation.QZSS -> Color(0xFF00ACC1)     // 晴青
-    SatelliteConstellation.NAVIC -> Color(0xFFF57C00)    // 琥珀橙
+    SatelliteConstellation.BEIDOU -> Color(0xFFE53935)
+    SatelliteConstellation.GPS -> Color(0xFF1E88E5)
+    SatelliteConstellation.GLONASS -> Color(0xFF2E9E6B)
+    SatelliteConstellation.GALILEO -> Color(0xFF8E24AA)
+    SatelliteConstellation.QZSS -> Color(0xFF00ACC1)
+    SatelliteConstellation.NAVIC -> Color(0xFFF57C00)
     SatelliteConstellation.SBAS -> Color(0xFF546E7A)
     SatelliteConstellation.UNKNOWN -> Color(0xFF757575)
 }
@@ -80,7 +81,7 @@ fun cn0QualityColor(cn0DbHz: Float): Color = when {
 
 @Immutable
 private data class PlottedSatellite(
-    val unitX: Float, // normalized [-1..1] relative to radarRadius
+    val unitX: Float,
     val unitY: Float,
     val color: Color,
     val shortId: String,
@@ -89,9 +90,7 @@ private data class PlottedSatellite(
 )
 
 /**
- * Circular satellite sky-plot radar card with N/E/S/W compass bezel.
- * Collects [azimuthFlow] ONLY inside isolated leaf composables ([CompassHeadingPill] and [SkyPlotCanvas])
- * and precomputes satellite polar coordinates so 60+ satellites render smoothly at 120 FPS.
+ * Circular satellite sky-plot radar card with localized N/E/S/W compass bezel.
  */
 @Composable
 fun SatelliteSkyPlotCard(
@@ -101,12 +100,12 @@ fun SatelliteSkyPlotCard(
     selectedConstellation: SatelliteConstellation?,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
 
-    // Precompute sorted polar coordinates ONCE per GNSS update (not on every 60Hz compass tick!)
     val plottedSatellites = remember(satellites, selectedConstellation) {
         val sorted = satellites.sortedBy { it.usedInFix }
         ArrayList<PlottedSatellite>(sorted.size).apply {
@@ -154,7 +153,7 @@ fun SatelliteSkyPlotCard(
                         tint = primaryColor
                     )
                     Text(
-                        text = "卫星方位图",
+                        text = strings.skyPlotTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = onSurfaceColor
                     )
@@ -174,7 +173,11 @@ fun SatelliteSkyPlotCard(
             ) {
                 SkyPlotCanvas(
                     plottedSatellites = plottedSatellites,
-                    azimuthFlow = azimuthFlow
+                    azimuthFlow = azimuthFlow,
+                    northLabel = strings.northShort,
+                    eastLabel = strings.eastShort,
+                    southLabel = strings.southShort,
+                    westLabel = strings.westShort
                 )
             }
 
@@ -198,7 +201,7 @@ fun SatelliteSkyPlotCard(
                                 .background(primaryColor)
                         )
                         Text(
-                            text = "实心: 已定位",
+                            text = strings.legendUsed,
                             style = MaterialTheme.typography.labelSmall,
                             color = onSurfaceVariant
                         )
@@ -214,14 +217,14 @@ fun SatelliteSkyPlotCard(
                                 .background(outlineVariant)
                         )
                         Text(
-                            text = "空心: 观测中",
+                            text = strings.legendTracking,
                             style = MaterialTheme.typography.labelSmall,
                             color = onSurfaceVariant
                         )
                     }
                 }
                 Text(
-                    text = "外圈 0° · 中心天顶 90°",
+                    text = strings.legendElevation,
                     style = MaterialTheme.typography.labelSmall,
                     color = onSurfaceVariant
                 )
@@ -235,9 +238,10 @@ private fun CompassHeadingPill(
     azimuthFlow: StateFlow<Float>,
     hasCompassSensor: Boolean
 ) {
+    val strings = LocalAppStrings.current
     val azimuth by azimuthFlow.collectAsStateWithLifecycle()
     val normHeading = (((azimuth % 360f) + 360f) % 360f).roundToInt() % 360
-    val cardinalLabel = GnssDecoder.azimuthToCardinal(azimuth)
+    val cardinalLabel = strings.azimuthToCardinal(azimuth)
 
     Surface(
         shape = RoundedCornerShape(50),
@@ -245,9 +249,9 @@ private fun CompassHeadingPill(
     ) {
         Text(
             text = if (hasCompassSensor) {
-                "朝向 ${normHeading.toString().padStart(3, '0')}° $cardinalLabel"
+                strings.headingReadout(normHeading, cardinalLabel)
             } else {
-                "无指南针传感器"
+                strings.noCompassSensor
             },
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFeatureSettings = "tnum"
@@ -262,7 +266,11 @@ private fun CompassHeadingPill(
 @Composable
 private fun SkyPlotCanvas(
     plottedSatellites: List<PlottedSatellite>,
-    azimuthFlow: StateFlow<Float>
+    azimuthFlow: StateFlow<Float>,
+    northLabel: String,
+    eastLabel: String,
+    southLabel: String,
+    westLabel: String
 ) {
     val azimuthDegrees by azimuthFlow.collectAsStateWithLifecycle()
 
@@ -289,7 +297,6 @@ private fun SkyPlotCanvas(
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     val northAccentColor = Color(0xFFE53935)
 
-    // Precompute bezel tick unit vectors once
     val tickCosSin = remember {
         Array(72) { i ->
             val deg = i * 5
@@ -332,7 +339,6 @@ private fun SkyPlotCanvas(
         }
     }
 
-    // When > 30 satellites are visible, only label satellites used in fix (or filtered) to avoid clutter & text draw lag
     val showAllLabels = plottedSatellites.size <= 28
 
     Canvas(
@@ -340,15 +346,13 @@ private fun SkyPlotCanvas(
             .fillMaxWidth(0.92f)
             .aspectRatio(1f)
     ) {
-        // Read animated heading inside Canvas draw phase -> zero recomposition per animation frame!
         val smoothHeading = smoothHeadingState.value
 
         val center = Offset(size.width / 2f, size.height / 2f)
         val outerBezelRadius = size.minDimension / 2f - 10.dp.toPx()
-        val labelRingRadius = outerBezelRadius - 14.dp.toPx()
-        val radarRadius = outerBezelRadius - 30.dp.toPx()
+        val labelRingRadius = outerBezelRadius - 17.dp.toPx()
+        val radarRadius = outerBezelRadius - 32.dp.toPx()
 
-        // 1. Fixed top phone-heading pointer triangle (12 o'clock)
         val pointerTipY = center.y - outerBezelRadius - 8.dp.toPx()
         val pointerBaseY = center.y - outerBezelRadius - 1.dp.toPx()
         val pointerHalfW = 5.5.dp.toPx()
@@ -359,7 +363,6 @@ private fun SkyPlotCanvas(
         pointerPath.close()
         drawPath(path = pointerPath, color = northAccentColor)
 
-        // 2. Soft circular radar backdrop
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -380,7 +383,6 @@ private fun SkyPlotCanvas(
             style = Stroke(width = 1.4.dp.toPx())
         )
 
-        // 3. Rotating sky dial
         rotate(degrees = -smoothHeading, pivot = center) {
             val majorTick = 7.dp.toPx()
             val mediumTick = 5.dp.toPx()
@@ -412,7 +414,6 @@ private fun SkyPlotCanvas(
                 )
             }
 
-            // Elevation rings (0°, 30°, 60°)
             drawCircle(
                 color = outlineVariant.copy(alpha = 0.75f),
                 radius = radarRadius,
@@ -437,7 +438,6 @@ private fun SkyPlotCanvas(
                 center = center
             )
 
-            // Crosshairs
             drawLine(
                 color = outlineVariant.copy(alpha = 0.6f),
                 start = Offset(center.x - radarRadius, center.y),
@@ -468,25 +468,23 @@ private fun SkyPlotCanvas(
                 pathEffect = dashEffect
             )
 
-            // Upright cardinal labels (北 东 南 西)
             val northOffY = -(northPaint.descent() + northPaint.ascent()) / 2f
             val cardOffY = -(cardinalPaint.descent() + cardinalPaint.ascent()) / 2f
             val nativeCanvas = drawContext.canvas.nativeCanvas
 
             rotate(degrees = smoothHeading, pivot = Offset(center.x, center.y - labelRingRadius)) {
-                nativeCanvas.drawText("北", center.x, center.y - labelRingRadius + northOffY, northPaint)
+                nativeCanvas.drawText(northLabel, center.x, center.y - labelRingRadius + northOffY, northPaint)
             }
             rotate(degrees = smoothHeading, pivot = Offset(center.x + labelRingRadius, center.y)) {
-                nativeCanvas.drawText("东", center.x + labelRingRadius, center.y + cardOffY, cardinalPaint)
+                nativeCanvas.drawText(eastLabel, center.x + labelRingRadius, center.y + cardOffY, cardinalPaint)
             }
             rotate(degrees = smoothHeading, pivot = Offset(center.x, center.y + labelRingRadius)) {
-                nativeCanvas.drawText("南", center.x, center.y + labelRingRadius + cardOffY, cardinalPaint)
+                nativeCanvas.drawText(southLabel, center.x, center.y + labelRingRadius + cardOffY, cardinalPaint)
             }
             rotate(degrees = smoothHeading, pivot = Offset(center.x - labelRingRadius, center.y)) {
-                nativeCanvas.drawText("西", center.x - labelRingRadius, center.y + cardOffY, cardinalPaint)
+                nativeCanvas.drawText(westLabel, center.x - labelRingRadius, center.y + cardOffY, cardinalPaint)
             }
 
-            // Elevation degree hints
             val e30y = center.y - radarRadius * (2f / 3f) + 10.dp.toPx()
             rotate(degrees = smoothHeading, pivot = Offset(center.x, e30y)) {
                 nativeCanvas.drawText("30°", center.x, e30y, elevLabelPaint)
@@ -496,7 +494,6 @@ private fun SkyPlotCanvas(
                 nativeCanvas.drawText("60°", center.x, e60y, elevLabelPaint)
             }
 
-            // 4. Draw all precomputed satellites (zero trig/sorting allocations per frame)
             val usedRadius = 6.dp.toPx()
             val trackRadius = 4.8.dp.toPx()
             val haloExtra = 3.5.dp.toPx()

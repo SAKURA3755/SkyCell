@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.signalmonitor.app.model.SatelliteSnapshot
 import com.signalmonitor.app.model.SimSignalSnapshot
+import com.signalmonitor.app.ui.i18n.AppStrings
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import com.signalmonitor.app.ui.theme.SignalExcellentColor
 import com.signalmonitor.app.ui.theme.SignalFairColor
 import kotlin.math.abs
@@ -53,8 +55,8 @@ private data class SwitcherTabItem(
 )
 
 /**
- * Material Design 3 3-tab sliding-pill switcher: 卡 1 · 卡 2 · 卫星.
- * Tracks [pagerProgress] (0f..2f) continuously for zero-flash 1:1 swipe and tap gliding.
+ * Material Design 3 3-tab sliding-pill switcher: SIM 1 · SIM 2 · Satellites.
+ * Fully localized via [LocalAppStrings].
  */
 @Composable
 fun SimSwitcher(
@@ -65,27 +67,28 @@ fun SimSwitcher(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val outlineDim = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
 
     val tabs = listOf(
         SwitcherTabItem(
-            title = "卡 1",
-            subtitle = formatSimSubtitle(sim1),
+            title = strings.simTabLabel(1),
+            subtitle = formatSimSubtitle(sim1, strings),
             icon = Icons.Rounded.SimCard,
             statusDotColor = if (sim1.isInserted) qualityColor(sim1.quality) else outlineDim
         ),
         SwitcherTabItem(
-            title = "卡 2",
-            subtitle = formatSimSubtitle(sim2),
+            title = strings.simTabLabel(2),
+            subtitle = formatSimSubtitle(sim2, strings),
             icon = Icons.Rounded.SimCard,
             statusDotColor = if (sim2.isInserted) qualityColor(sim2.quality) else outlineDim
         ),
         SwitcherTabItem(
-            title = "卫星",
+            title = strings.satelliteTabLabel,
             subtitle = if (satelliteSnapshot.totalCount > 0) {
-                "${satelliteSnapshot.usedInFixCount}/${satelliteSnapshot.totalCount} 颗"
+                strings.satCountShort(satelliteSnapshot.usedInFixCount, satelliteSnapshot.totalCount)
             } else {
-                "搜星中"
+                strings.searchingLabel
             },
             icon = Icons.Rounded.SatelliteAlt,
             statusDotColor = when {
@@ -113,7 +116,6 @@ fun SimSwitcher(
             val tabWidth = maxWidth / tabCount
             val tabWidthPx = constraints.maxWidth.toFloat() / tabCount
 
-            // Continuous sliding active indicator pill across 3 tabs
             Box(
                 modifier = Modifier
                     .offset { IntOffset((clampedProgress * tabWidthPx).roundToInt(), 0) }
@@ -176,7 +178,8 @@ fun SimSwitcher(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = contentColor,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Text(
@@ -195,12 +198,12 @@ fun SimSwitcher(
     }
 }
 
-private fun formatSimSubtitle(sim: SimSignalSnapshot): String {
-    if (!sim.isInserted) return "未插卡"
+private fun formatSimSubtitle(sim: SimSignalSnapshot, strings: AppStrings): String {
+    if (!sim.isInserted) return strings.noSimLabel
     val rsrp = sim.primaryRsrpDbm?.let { "${it}dBm" }
     return when {
         sim.primaryBandShort != null && rsrp != null -> "${sim.primaryBandShort} · $rsrp"
-        rsrp != null -> "${sim.generation.shortLabel} · $rsrp"
-        else -> sim.generation.shortLabel
+        rsrp != null -> "${strings.generationLabel(sim.generation)} · $rsrp"
+        else -> strings.generationLabel(sim.generation)
     }
 }

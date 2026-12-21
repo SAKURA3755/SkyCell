@@ -51,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.signalmonitor.app.gnss.GnssDecoder
 import com.signalmonitor.app.model.ConstellationGroupSummary
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
@@ -63,6 +62,7 @@ import com.signalmonitor.app.ui.components.hyperOsCardMotion
 import com.signalmonitor.app.ui.components.hyperOsPressScale
 import com.signalmonitor.app.ui.components.hyperOsVerticalOverscroll
 import com.signalmonitor.app.ui.components.rememberHyperOsOverscrollState
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,9 +70,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Third tab page: GNSS Satellite Monitor.
- * Every satellite row is virtualized directly inside LazyColumn via itemsIndexed()
- * so 60+ satellites scroll effortlessly at 120 FPS with zero frame drops.
+ * Third tab page: GNSS Satellite Monitor (fully localized + virtualized for 60+ satellites).
  */
 @Composable
 fun SatelliteTelemetryPage(
@@ -83,6 +81,7 @@ fun SatelliteTelemetryPage(
     onEnableDemoMode: () -> Unit,
     onScrolledChanged: (Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val snapshot by satelliteFlow.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val overscrollState = rememberHyperOsOverscrollState()
@@ -122,7 +121,6 @@ fun SatelliteTelemetryPage(
             .hyperOsVerticalOverscroll(overscrollState),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        // 1. TOP: Total Satellite Count + Country/Flag Breakdown
         item(key = "sat_overview", contentType = "overview") {
             Box(
                 modifier = Modifier
@@ -143,7 +141,6 @@ fun SatelliteTelemetryPage(
             }
         }
 
-        // 2. MIDDLE: Circular Rotating Sky Plot (compass stream isolated inside!)
         item(key = "sat_skyplot", contentType = "skyplot") {
             Box(
                 modifier = Modifier
@@ -163,7 +160,6 @@ fun SatelliteTelemetryPage(
             }
         }
 
-        // 3. BOTTOM: Virtualized Satellite List (renders visually as one MD3 card, recycles rows lazily!)
         item(key = "sat_list_header", contentType = "list_header") {
             Surface(
                 modifier = Modifier
@@ -195,9 +191,12 @@ fun SatelliteTelemetryPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val title = if (selectedConstellation != null) {
-                            "${selectedConstellation!!.fullTitle} (${displayedSatellites.size} 颗)"
+                            strings.satListTitleFiltered(
+                                strings.constellationTitle(selectedConstellation!!),
+                                displayedSatellites.size
+                            )
                         } else {
-                            "卫星列表 (${displayedSatellites.size} 颗)"
+                            strings.satListTitleAll(displayedSatellites.size)
                         }
                         Text(
                             text = title,
@@ -206,7 +205,7 @@ fun SatelliteTelemetryPage(
                         )
                         if (selectedConstellation != null) {
                             TextButton(onClick = { selectedConstellation = null }) {
-                                Text("查看全部")
+                                Text(strings.showAll)
                             }
                         }
                     }
@@ -221,21 +220,21 @@ fun SatelliteTelemetryPage(
                         ) {
                             Text(
                                 text = if (!snapshot.isGnssEnabled) {
-                                    "系统位置服务 / GPS 未开启"
+                                    strings.gpsDisabledTitle
                                 } else {
-                                    "正在搜索天空卫星信号..."
+                                    strings.gpsSearchingTitle
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "建议在靠窗或室外开阔处等待数秒以捕获北斗、GPS 等卫星，也可开启演示模式预览。",
+                                text = strings.gpsEmptyBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (!isDemoMode) {
                                 FilledTonalButton(onClick = onEnableDemoMode) {
-                                    Text("开启演示模式预览")
+                                    Text(strings.btnPreviewDemo)
                                 }
                             }
                         }
@@ -244,7 +243,6 @@ fun SatelliteTelemetryPage(
             }
         }
 
-        // Virtualized satellite rows: only the ~8 on-screen rows are composed & drawn even with 60+ satellites!
         itemsIndexed(
             items = displayedSatellites,
             key = { _, sat -> sat.uniqueKey },
@@ -295,6 +293,7 @@ private fun SatelliteOverviewCard(
     selectedConstellation: SatelliteConstellation?,
     onSelectConstellation: (SatelliteConstellation) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
     val updatedText = timeFormatter.format(Date(snapshot.lastUpdatedMillis))
     val groups = snapshot.groupedByConstellation
@@ -326,18 +325,13 @@ private fun SatelliteOverviewCard(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "GNSS 卫星总览",
+                            text = strings.gnssOverviewTitle,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = buildString {
-                            append("更新于 $updatedText")
-                            snapshot.fixAccuracyMeters?.let { acc ->
-                                append(" · 定位精度 ${String.format("%.1f", acc)} m")
-                            }
-                        },
+                        text = strings.gnssUpdatedMeta(updatedText, snapshot.fixAccuracyMeters),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFeatureSettings = "tnum"
                         ),
@@ -369,7 +363,7 @@ private fun SatelliteOverviewCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = if (snapshot.hasFix) "已定位" else "搜星中",
+                            text = if (snapshot.hasFix) strings.fixLocked else strings.fixSearching,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (snapshot.hasFix) {
@@ -400,7 +394,7 @@ private fun SatelliteOverviewCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "颗可见卫星",
+                        text = strings.visibleSatUnit,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp)
@@ -409,11 +403,11 @@ private fun SatelliteOverviewCard(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricPill(
-                        label = "已参与定位",
-                        value = "${snapshot.usedInFixCount} 颗"
+                        label = strings.usedInFixLabel,
+                        value = strings.countSatUnit(snapshot.usedInFixCount)
                     )
                     MetricPill(
-                        label = "平均载噪比",
+                        label = strings.avgCn0Label,
                         value = if (snapshot.averageCn0DbHz > 0f) {
                             "${String.format("%.1f", snapshot.averageCn0DbHz)} dB"
                         } else "--"
@@ -431,13 +425,13 @@ private fun SatelliteOverviewCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "按国家和星系分类（点击可筛选）",
+                        text = strings.groupSectionHint,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (selectedConstellation != null) {
                         Text(
-                            text = "显示全部",
+                            text = strings.showAll,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -508,6 +502,7 @@ private fun ConstellationCategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val dotColor = constellationColor(group.constellation)
     val bgColor by animateColorAsState(
         targetValue = if (selected) {
@@ -543,7 +538,7 @@ private fun ConstellationCategoryTile(
                         .background(dotColor)
                 )
                 Text(
-                    text = group.constellation.fullTitle,
+                    text = strings.constellationTitle(group.constellation),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -552,7 +547,7 @@ private fun ConstellationCategoryTile(
                 )
             }
             Text(
-                text = "已定位 ${group.usedCount} / 共 ${group.totalCount} 颗",
+                text = strings.groupUsedTotal(group.usedCount, group.totalCount),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFeatureSettings = "tnum"
                 ),
@@ -562,17 +557,15 @@ private fun ConstellationCategoryTile(
     }
 }
 
-/**
- * Lightweight, allocation-minimal row optimized for 60+ virtualized LazyColumn items.
- */
 @Composable
 private fun SatelliteListItemRow(sat: SatelliteInfo) {
+    val strings = LocalAppStrings.current
     val groupColor = constellationColor(sat.constellation)
     val sigColor = cn0QualityColor(sat.cn0DbHz)
     val cn0Progress = (sat.cn0DbHz / 50f).coerceIn(0f, 1f)
     val azimInt = sat.azimuthDegrees.roundToInt() % 360
     val elevInt = sat.elevationDegrees.roundToInt()
-    val cardinal = GnssDecoder.azimuthToCardinal(sat.azimuthDegrees)
+    val cardinal = strings.azimuthToCardinal(sat.azimuthDegrees)
 
     Row(
         modifier = Modifier
@@ -609,7 +602,7 @@ private fun SatelliteListItemRow(sat: SatelliteInfo) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = sat.constellation.fullTitle,
+                        text = strings.constellationTitle(sat.constellation),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -633,7 +626,7 @@ private fun SatelliteListItemRow(sat: SatelliteInfo) {
                     }
                 }
                 Text(
-                    text = "仰角 ${elevInt}° · 方位 ${azimInt}° ($cardinal)",
+                    text = strings.satElevAzim(elevInt, azimInt, cardinal),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFeatureSettings = "tnum"
                     ),
@@ -674,7 +667,7 @@ private fun SatelliteListItemRow(sat: SatelliteInfo) {
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
-                        text = if (sat.usedInFix) "定位" else "观测",
+                        text = if (sat.usedInFix) strings.satUsedTag else strings.satTrackTag,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (sat.usedInFix) {
@@ -686,7 +679,6 @@ private fun SatelliteListItemRow(sat: SatelliteInfo) {
                 }
             }
 
-            // Ultra-lightweight native Box progress bar (5x faster than M3 LinearProgressIndicator in 60-item lists)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -126,8 +126,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         refreshNow()
     }
 
+    fun setFollowSystemTheme(followSystem: Boolean, currentSystemDark: Boolean) =
+        settingsRepository.setFollowSystemTheme(followSystem, currentSystemDark)
+
     fun setDarkMode(enabled: Boolean) = settingsRepository.setDarkMode(enabled)
     fun setMonetEnabled(enabled: Boolean) = settingsRepository.setMonetEnabled(enabled)
+    fun setLanguage(language: com.signalmonitor.app.model.AppLanguage) = settingsRepository.setLanguage(language)
     fun setRefreshIntervalSeconds(seconds: Int) = settingsRepository.setRefreshIntervalSeconds(seconds)
     fun setDemoMode(enabled: Boolean) = settingsRepository.setDemoMode(enabled)
 

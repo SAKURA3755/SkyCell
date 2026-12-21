@@ -105,6 +105,7 @@ import com.signalmonitor.app.ui.components.hyperOsCardMotion
 import com.signalmonitor.app.ui.components.hyperOsVerticalOverscroll
 import com.signalmonitor.app.ui.components.qualityColor
 import com.signalmonitor.app.ui.components.rememberHyperOsOverscrollState
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -119,6 +120,7 @@ fun HomeScreen(
     onRequestPermissions: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val settings by viewModel.settingsFlow.collectAsStateWithLifecycle()
     val hasPermissions by viewModel.hasPermissionsFlow.collectAsStateWithLifecycle()
     val isPaused by viewModel.isPausedFlow.collectAsStateWithLifecycle()
@@ -179,21 +181,21 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "SkyCell",
+                            text = strings.appTitle,
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (settings.isDemoMode) {
                             BadgePill(
-                                text = "演示",
+                                text = strings.demoBadge,
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                         }
                         if (isPaused) {
                             BadgePill(
-                                text = "已暂停",
+                                text = strings.pausedBadge,
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -204,18 +206,18 @@ fun HomeScreen(
                     IconButton(onClick = viewModel::togglePaused) {
                         Icon(
                             imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = if (isPaused) "继续采集" else "暂停采集"
+                            contentDescription = if (isPaused) strings.cdResume else strings.cdPause
                         )
                     }
                     IconButton(
                         onClick = {
                             val (report, toast) = when (pagerState.currentPage) {
-                                0 -> BandDecoder.buildRfReport(viewModel.sim1Flow.value) to "已复制卡 1 射频诊断报告"
-                                1 -> BandDecoder.buildRfReport(viewModel.sim2Flow.value) to "已复制卡 2 射频诊断报告"
+                                0 -> BandDecoder.buildRfReport(viewModel.sim1Flow.value) to strings.copiedSimReport(1)
+                                1 -> BandDecoder.buildRfReport(viewModel.sim2Flow.value) to strings.copiedSimReport(2)
                                 else -> GnssDecoder.buildSatelliteReport(
                                     viewModel.satelliteFlow.value,
                                     viewModel.azimuthFlow.value
-                                ) to "已复制卫星信号监测报告"
+                                ) to strings.copiedSatReport
                             }
                             clipboardManager.setText(AnnotatedString(report))
                             coroutineScope.launch {
@@ -225,7 +227,7 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "复制诊断报告"
+                            contentDescription = strings.cdCopyReport
                         )
                     }
                     IconButton(
@@ -244,14 +246,14 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新信号",
+                            contentDescription = strings.cdRefresh,
                             modifier = Modifier.rotate(refreshRotation.value)
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "设置"
+                            contentDescription = strings.cdSettings
                         )
                     }
                 },
@@ -266,7 +268,6 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Isolated switcher bar: collects SIM/Satellite summaries without triggering pager recomposition!
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -507,6 +508,7 @@ private fun PermissionRequiredCard(
     onRequestPermissions: () -> Unit,
     onEnableDemoMode: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -537,19 +539,19 @@ private fun PermissionRequiredCard(
                 }
                 Column {
                     Text(
-                        text = "需要授予基站与电话权限",
+                        text = strings.permTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Text(
-                        text = "用于读取卡 1 / 卡 2 频段参数与卫星定位信号",
+                        text = strings.permSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                     )
                 }
             }
             Text(
-                text = "Android 系统要求授予「电话状态」与「精确定位」权限后，应用才能读取各 SIM 卡的 RSRP、频段、ARFCN、PCI 与 GNSS 卫星信息。所有数据仅在本地展示。",
+                text = strings.permBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
@@ -561,13 +563,13 @@ private fun PermissionRequiredCard(
                     onClick = onRequestPermissions,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("授予权限")
+                    Text(strings.btnGrantPerm)
                 }
                 FilledTonalButton(
                     onClick = onEnableDemoMode,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("查看演示数据")
+                    Text(strings.btnViewDemo)
                 }
             }
         }
@@ -580,6 +582,7 @@ private fun EmptySimCard(
     isDemoMode: Boolean,
     onEnableDemoMode: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -601,19 +604,19 @@ private fun EmptySimCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "卡 ${slotIndex + 1} 未检测到 SIM 卡",
+                text = strings.emptySimTitle(slotIndex + 1),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "请插入有效 SIM 卡，或左右滑动切换到另一张卡或卫星页面。",
+                text = strings.emptySimBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (!isDemoMode) {
                 Spacer(modifier = Modifier.height(4.dp))
                 FilledTonalButton(onClick = onEnableDemoMode) {
-                    Text("开启演示数据")
+                    Text(strings.btnEnableDemo)
                 }
             }
         }
@@ -626,6 +629,7 @@ private fun HeroSignalCard(
     sim: SimSignalSnapshot,
     trafficSpeedFlow: StateFlow<TrafficSpeed>
 ) {
+    val strings = LocalAppStrings.current
     val accent by animateColorAsState(
         targetValue = qualityColor(sim.quality),
         animationSpec = tween(350),
@@ -662,21 +666,21 @@ private fun HeroSignalCard(
                         )
                         if (sim.isDefaultDataSim) {
                             BadgePill(
-                                text = "数据卡",
+                                text = strings.dataSimBadge,
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         }
                         if (sim.isRoaming) {
                             BadgePill(
-                                text = "漫游",
+                                text = strings.roamingBadge,
                                 containerColor = MaterialTheme.colorScheme.tertiary,
                                 contentColor = MaterialTheme.colorScheme.onTertiary
                             )
                         }
                     }
                     Text(
-                        text = "卡槽 ${sim.slotIndex + 1} · PLMN ${sim.plmn} · 更新于 $updatedText",
+                        text = strings.simSlotMeta(sim.slotIndex + 1, sim.plmn, updatedText),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFeatureSettings = "tnum"
                         ),
@@ -689,7 +693,7 @@ private fun HeroSignalCard(
                     color = MaterialTheme.colorScheme.primary
                 ) {
                     Text(
-                        text = sim.generation.shortLabel,
+                        text = strings.generationLabel(sim.generation),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -732,7 +736,7 @@ private fun HeroSignalCard(
                         color = accent.copy(alpha = 0.18f)
                     ) {
                         Text(
-                            text = "信号${sim.quality.label}",
+                            text = strings.signalQualityBadge(sim.quality),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = accent,
@@ -797,6 +801,7 @@ private fun HeroSignalCard(
 
 @Composable
 private fun TrafficSpeedBar(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
+    val strings = LocalAppStrings.current
     val trafficSpeed by trafficSpeedFlow.collectAsStateWithLifecycle()
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -810,7 +815,7 @@ private fun TrafficSpeedBar(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "移动数据实时速率",
+                text = strings.mobileSpeedTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -824,7 +829,7 @@ private fun TrafficSpeedBar(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ArrowDownward,
-                        contentDescription = "下行速率",
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )
@@ -843,7 +848,7 @@ private fun TrafficSpeedBar(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ArrowUpward,
-                        contentDescription = "上行速率",
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(14.dp)
                     )
@@ -867,6 +872,7 @@ private fun NrBandParametersCard(
     generation: RadioGeneration,
     onOpenGlossary: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -893,7 +899,7 @@ private fun NrBandParametersCard(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "5G NR 频段参数",
+                        text = strings.nrCardTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -903,7 +909,7 @@ private fun NrBandParametersCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val bandTag = nrParams?.band?.let { "${it.bandName} (${it.duplexMode})" }
-                        ?: if (nrParams != null) "5G 活跃" else "未驻留"
+                        ?: if (nrParams != null) strings.nrActiveBadge else strings.notCampedBadge
                     BadgePill(
                         text = bandTag,
                         containerColor = if (nrParams != null) {
@@ -923,7 +929,7 @@ private fun NrBandParametersCard(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
-                            contentDescription = "参数说明",
+                            contentDescription = strings.cdHelp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -943,7 +949,7 @@ private fun NrBandParametersCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "当前卡槽未检测到 5G NR 小区（${generation.shortLabel}）",
+                        text = strings.nrEmptyText(strings.generationLabel(generation)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -951,7 +957,7 @@ private fun NrBandParametersCard(
             } else {
                 val rsrpQuality = BandDecoder.classifyRsrp(nrParams.ssRsrpDbm)
                 RfMetricGauge(
-                    label = "SS-RSRP (同步参考信号接收功率)",
+                    label = strings.labelSsRsrpLong,
                     valueText = nrParams.ssRsrpDbm?.let { "$it dBm" } ?: "--",
                     progress = BandDecoder.rsrpToProgress(nrParams.ssRsrpDbm),
                     accentColor = qualityColor(rsrpQuality)
@@ -985,14 +991,14 @@ private fun NrBandParametersCard(
 
                 ParameterGrid(
                     items = buildList {
-                        add("5G 频段 (Band)" to (extraBands ?: bandText))
-                        add("中心频率" to BandDecoder.formatFrequency(nrParams.frequencyMHz))
-                        add("5G 频点 (NR-ARFCN)" to (nrParams.nrArfcn?.toString() ?: "--"))
-                        add("双工模式" to (nrParams.band?.duplexMode ?: "--"))
-                        add("物理小区 (PCI)" to (nrParams.pci?.toString() ?: "--"))
-                        add("跟踪区码 (TAC)" to (nrParams.tac?.toString() ?: "--"))
-                        add("gNodeB ID" to (nrParams.gNodeBId?.toString() ?: "--"))
-                        add("小区标识 (NCI)" to (nrParams.nci?.toString() ?: "--"))
+                        add(strings.labelBand5g to (extraBands ?: bandText))
+                        add(strings.labelCenterFreq to BandDecoder.formatFrequency(nrParams.frequencyMHz))
+                        add(strings.labelNrArfcn to (nrParams.nrArfcn?.toString() ?: "--"))
+                        add(strings.labelDuplex to (nrParams.band?.duplexMode ?: "--"))
+                        add(strings.labelPci to (nrParams.pci?.toString() ?: "--"))
+                        add(strings.labelTac to (nrParams.tac?.toString() ?: "--"))
+                        add(strings.labelGnbId to (nrParams.gNodeBId?.toString() ?: "--"))
+                        add(strings.labelNci to (nrParams.nci?.toString() ?: "--"))
                         if (nrParams.csiRsrpDbm != null || nrParams.csiSinrDb != null) {
                             add("CSI-RSRP" to (nrParams.csiRsrpDbm?.let { "$it dBm" } ?: "--"))
                             add("CSI-SINR" to (nrParams.csiSinrDb?.let { "$it dB" } ?: "--"))
@@ -1010,6 +1016,7 @@ private fun LteBandParametersCard(
     isNsaAnchor: Boolean,
     onOpenGlossary: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -1036,7 +1043,7 @@ private fun LteBandParametersCard(
                         tint = MaterialTheme.colorScheme.tertiary
                     )
                     Text(
-                        text = if (isNsaAnchor) "4G LTE 频段参数 (NSA 锚点)" else "4G LTE 频段参数",
+                        text = if (isNsaAnchor) strings.lteCardNsaTitle else strings.lteCardTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1046,7 +1053,7 @@ private fun LteBandParametersCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val bandTag = lteParams?.band?.let { "${it.bandName} (${it.duplexMode})" }
-                        ?: if (lteParams != null) "4G 活跃" else "未驻留"
+                        ?: if (lteParams != null) strings.lteActiveBadge else strings.notCampedBadge
                     BadgePill(
                         text = bandTag,
                         containerColor = if (lteParams != null) {
@@ -1066,7 +1073,7 @@ private fun LteBandParametersCard(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
-                            contentDescription = "参数说明",
+                            contentDescription = strings.cdHelp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1086,7 +1093,7 @@ private fun LteBandParametersCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "当前卡槽未检测到 4G LTE 小区（纯 5G SA 或无 4G 信号）",
+                        text = strings.lteEmptyText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1094,7 +1101,7 @@ private fun LteBandParametersCard(
             } else {
                 val rsrpQuality = BandDecoder.classifyRsrp(lteParams.rsrpDbm)
                 RfMetricGauge(
-                    label = "RSRP (参考信号接收功率)",
+                    label = strings.labelRsrpLong,
                     valueText = lteParams.rsrpDbm?.let { "$it dBm" } ?: "--",
                     progress = BandDecoder.rsrpToProgress(lteParams.rsrpDbm),
                     accentColor = qualityColor(rsrpQuality)
@@ -1136,16 +1143,16 @@ private fun LteBandParametersCard(
 
                 ParameterGrid(
                     items = listOf(
-                        "4G 频段 (Band)" to bandText,
-                        "下行中心频率" to BandDecoder.formatFrequency(lteParams.downlinkFreqMHz),
-                        "频点 (EARFCN)" to (lteParams.earfcn?.toString() ?: "--"),
-                        "载波带宽" to lteParams.bandwidthMHzLabel,
-                        "物理小区 (PCI)" to (lteParams.pci?.toString() ?: "--"),
-                        "跟踪区码 (TAC)" to (lteParams.tac?.toString() ?: "--"),
-                        "eNodeB / 扇区" to enbText,
+                        strings.labelBand4g to bandText,
+                        strings.labelDownlinkFreq to BandDecoder.formatFrequency(lteParams.downlinkFreqMHz),
+                        strings.labelEarfcn to (lteParams.earfcn?.toString() ?: "--"),
+                        strings.labelBandwidth to lteParams.bandwidthMHzLabel,
+                        strings.labelPci to (lteParams.pci?.toString() ?: "--"),
+                        strings.labelTac to (lteParams.tac?.toString() ?: "--"),
+                        strings.labelEnbSector to enbText,
                         "RSSI" to (lteParams.rssiDbm?.let { "$it dBm" } ?: "--"),
-                        "信道质量 (CQI)" to (lteParams.cqi?.toString() ?: "--"),
-                        "TA / 基站估算距离" to taText
+                        strings.labelCqi to (lteParams.cqi?.toString() ?: "--"),
+                        strings.labelTaDistance to taText
                     )
                 )
             }
@@ -1155,6 +1162,7 @@ private fun LteBandParametersCard(
 
 @Composable
 private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
+    val strings = LocalAppStrings.current
     var expanded by remember { mutableStateOf(false) }
     val visibleNeighbors = if (expanded || neighbors.size <= 3) neighbors else neighbors.take(3)
 
@@ -1182,13 +1190,13 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "周边邻区 (${neighbors.size}，按信号强度排序)",
+                    text = strings.neighborsTitle(neighbors.size),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (neighbors.size > 3) {
                     TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "收起" else "展开全部")
+                        Text(if (expanded) strings.collapse else strings.expandAll)
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
@@ -1275,6 +1283,7 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RfGlossaryBottomSheet(onDismiss: () -> Unit) {
+    val strings = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1290,34 +1299,13 @@ private fun RfGlossaryBottomSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "4G / 5G 射频参数参考手册",
+                text = strings.glossaryTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            GlossaryItem(
-                title = "RSRP / SS-RSRP（信号强度，dBm）",
-                body = "衡量基站参考信号接收功率，数值越大越好：≥ -85 极佳，-85~-95 良好，-95~-105 一般，-105~-115 较弱，< -115 极差。"
-            )
-            GlossaryItem(
-                title = "RSRQ / SS-RSRQ（信号质量，dB）",
-                body = "综合信号强度与干扰/负载水平。通常 ≥ -10 dB 表现优良，低于 -15 dB 表示周边同频干扰或小区负载较高。"
-            )
-            GlossaryItem(
-                title = "SINR / RSSNR（信噪比，dB）",
-                body = "有用信号与噪声干扰之比，直接决定下载峰值速率。≥ 20 dB 极佳，10~20 dB 良好，< 0 dB 吞吐会明显下降。"
-            )
-            GlossaryItem(
-                title = "频段（Band）与频点（EARFCN / NR-ARFCN）",
-                body = "频段决定覆盖与速率特性：低频（如 n28/B8 700~900MHz）穿墙强；中高频（如 n78 3.5GHz、n41 2.6GHz）带宽大、速率高。"
-            )
-            GlossaryItem(
-                title = "PCI / TAC / eNodeB / gNodeB",
-                body = "PCI 为物理小区标识；TAC 为跟踪区码；eNodeB（4G）与 gNodeB（5G）用于唯一定位当前连接的物理基站。"
-            )
-            GlossaryItem(
-                title = "TA（时间提前量与估算距离）",
-                body = "基站根据电波往返时延计算的校准值。在 4G LTE 下每 1 单位 TA 约对应 78.12 米，可用于粗略估算手机与基站的直线距离。"
-            )
+            strings.glossaryItems.forEach { entry ->
+                GlossaryItem(title = entry.title, body = entry.body)
+            }
         }
     }
 }

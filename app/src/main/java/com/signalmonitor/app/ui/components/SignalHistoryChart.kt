@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 
 /**
  * Real-time RSRP waveform chart rendered in Material Design 3 surface styling.
@@ -33,6 +34,7 @@ fun SignalHistoryChartCard(
     history: List<Int>,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val fillTop = lineColor.copy(alpha = 0.28f)
@@ -55,7 +57,7 @@ fun SignalHistoryChartCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "RSRP 实时波动",
+                    text = strings.rsrpChartTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -64,8 +66,10 @@ fun SignalHistoryChartCard(
                     val max = history.max()
                     val avg = history.average().toInt()
                     Text(
-                        text = "最高 ${max} / 均值 ${avg} / 最低 ${min} dBm",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = strings.rsrpChartStats(max, avg, min),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
@@ -74,7 +78,7 @@ fun SignalHistoryChartCard(
 
             if (history.size < 2) {
                 Text(
-                    text = "正在采集实时信号样本...",
+                    text = strings.rsrpChartCollecting,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp)
@@ -91,7 +95,6 @@ fun SignalHistoryChartCard(
                     val height = size.height
                     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
 
-                    // Horizontal reference lines (-80, -100, -120 dBm)
                     listOf(-80f, -100f, -120f).forEach { ref ->
                         val ratio = ((ref - minDbm) / (maxDbm - minDbm)).coerceIn(0f, 1f)
                         val y = height * (1f - ratio)
@@ -150,7 +153,6 @@ fun SignalHistoryChartCard(
                         )
                     )
 
-                    // Highlight latest sample dot
                     val latest = points.last()
                     drawCircle(
                         color = lineColor.copy(alpha = 0.25f),
@@ -174,7 +176,7 @@ fun SignalHistoryChartCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "参考线：-80 / -100 / -120 dBm",
+                        text = strings.rsrpChartRef,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

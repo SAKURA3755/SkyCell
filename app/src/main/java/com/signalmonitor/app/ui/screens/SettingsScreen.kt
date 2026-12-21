@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Speed
@@ -54,31 +58,37 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.signalmonitor.app.model.AppLanguage
 import com.signalmonitor.app.model.AppSettings
 import com.signalmonitor.app.ui.components.HyperOsScrollContainer
 import com.signalmonitor.app.ui.components.hyperOsCardMotion
 import com.signalmonitor.app.ui.components.hyperOsPressScale
 import com.signalmonitor.app.ui.components.hyperOsVerticalOverscroll
 import com.signalmonitor.app.ui.components.rememberHyperOsOverscrollState
+import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import com.signalmonitor.app.ui.theme.isMonetSupported
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    isSystemDark: Boolean,
+    effectiveDarkTheme: Boolean,
+    onFollowSystemThemeChange: (Boolean) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onMonetChange: (Boolean) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
     onRefreshIntervalChange: (Int) -> Unit,
     onDemoModeChange: (Boolean) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val listState = rememberLazyListState()
     val overscrollState = rememberHyperOsOverscrollState()
     val monetSupported = isMonetSupported()
     val density = LocalDensity.current
     val collapseThresholdPx = with(density) { 52.dp.toPx() }
 
-    // Smooth HyperOS 4 collapsing large title progress (0f = expanded, 1f = collapsed into TopBar)
     val collapseProgress by remember {
         derivedStateOf {
             when {
@@ -109,9 +119,8 @@ fun SettingsScreen(
             Column {
                 TopAppBar(
                     title = {
-                        // Compact title smoothly glides up & fades in as the large title collapses
                         Text(
-                            text = "设置",
+                            text = strings.settingsTitle,
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.graphicsLayer {
                                 val t = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
@@ -124,7 +133,7 @@ fun SettingsScreen(
                         IconButton(onClick = onNavigateBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回"
+                                contentDescription = strings.cdBack
                             )
                         }
                     },
@@ -148,10 +157,9 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Item 0: HyperOS 4 signature Large Title that glides with spring bounce & collapses smoothly
                 item(key = "settings_large_title") {
                     Text(
-                        text = "设置",
+                        text = strings.settingsTitle,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -172,7 +180,7 @@ fun SettingsScreen(
                     )
                 }
 
-                // Item 1: Appearance (Dark mode + Monet Dynamic Color)
+                // Section 1: Appearance & Language (Follow System Dark Mode, Dark Mode, Monet, Language)
                 item(key = "settings_appearance") {
                     Column(
                         modifier = Modifier.hyperOsCardMotion(
@@ -181,7 +189,7 @@ fun SettingsScreen(
                             overscrollState = overscrollState
                         )
                     ) {
-                        SectionLabel("外观与主题")
+                        SectionLabel(strings.sectionAppearance)
                         Spacer(modifier = Modifier.height(8.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -192,10 +200,31 @@ fun SettingsScreen(
                         ) {
                             Column {
                                 SettingSwitchRow(
+                                    icon = Icons.Rounded.BrightnessAuto,
+                                    title = strings.followSystemTitle,
+                                    subtitle = if (settings.followSystemTheme) {
+                                        strings.followSystemOnSub(isSystemDark)
+                                    } else {
+                                        strings.followSystemOffSub
+                                    },
+                                    checked = settings.followSystemTheme,
+                                    onCheckedChange = onFollowSystemThemeChange
+                                )
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+
+                                SettingSwitchRow(
                                     icon = Icons.Rounded.DarkMode,
-                                    title = "暗色模式",
-                                    subtitle = if (settings.isDarkMode) "已开启深色主题" else "已使用浅色主题",
-                                    checked = settings.isDarkMode,
+                                    title = strings.darkModeTitle,
+                                    subtitle = when {
+                                        settings.followSystemTheme -> strings.darkModeSystemSub(isSystemDark)
+                                        effectiveDarkTheme -> strings.darkModeOnSub
+                                        else -> strings.darkModeOffSub
+                                    },
+                                    checked = effectiveDarkTheme,
                                     onCheckedChange = onDarkModeChange
                                 )
 
@@ -206,11 +235,11 @@ fun SettingsScreen(
 
                                 SettingSwitchRow(
                                     icon = Icons.Rounded.Palette,
-                                    title = "莫奈取色",
+                                    title = strings.monetTitle,
                                     subtitle = when {
-                                        !monetSupported -> "需要 Android 12 及以上系统，当前使用默认主题"
-                                        settings.isMonetEnabled -> "已开启 Material You 壁纸动态取色"
-                                        else -> "已关闭，使用默认 Material 3 翡翠配色"
+                                        !monetSupported -> strings.monetUnsupportedSub
+                                        settings.isMonetEnabled -> strings.monetOnSub
+                                        else -> strings.monetOffSub
                                     },
                                     checked = settings.isMonetEnabled && monetSupported,
                                     enabled = monetSupported,
@@ -222,13 +251,71 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                                 )
 
-                                ThemePalettePreviewRow()
+                                ThemePalettePreviewRow(label = strings.currentPaletteLabel)
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+
+                                // Multi-language picker (Follow System / 简体中文 / 繁體中文 / English / 日本語)
+                                val currentLangName = if (settings.language == AppLanguage.SYSTEM) {
+                                    strings.languageFollowSystemLabel
+                                } else {
+                                    settings.language.nativeLabel
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Language,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Column {
+                                            Text(
+                                                text = strings.languageTitle,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = strings.languageSub(currentLangName),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        AppLanguage.entries.forEach { lang ->
+                                            val chipLabel = if (lang == AppLanguage.SYSTEM) {
+                                                strings.languageFollowSystemLabel
+                                            } else {
+                                                lang.nativeLabel
+                                            }
+                                            FilterChip(
+                                                selected = settings.language == lang,
+                                                onClick = { onLanguageChange(lang) },
+                                                label = { Text(chipLabel) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Item 2: Signal Monitoring preferences
+                // Section 2: Signal Monitoring preferences
                 item(key = "settings_monitoring") {
                     Column(
                         modifier = Modifier.hyperOsCardMotion(
@@ -237,7 +324,7 @@ fun SettingsScreen(
                             overscrollState = overscrollState
                         )
                     ) {
-                        SectionLabel("信号采集")
+                        SectionLabel(strings.sectionMonitoring)
                         Spacer(modifier = Modifier.height(8.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -264,25 +351,23 @@ fun SettingsScreen(
                                         )
                                         Column {
                                             Text(
-                                                text = "自动刷新间隔",
+                                                text = strings.refreshIntervalTitle,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "控制实时采集基站频段与 RSRP 数据的频率",
+                                                text = strings.refreshIntervalSub,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf(1, 2, 5).forEach { seconds ->
                                             FilterChip(
                                                 selected = settings.refreshIntervalSeconds == seconds,
                                                 onClick = { onRefreshIntervalChange(seconds) },
-                                                label = { Text("${seconds} 秒") }
+                                                label = { Text(strings.secondsUnit(seconds)) }
                                             )
                                         }
                                     }
@@ -295,8 +380,8 @@ fun SettingsScreen(
 
                                 SettingSwitchRow(
                                     icon = Icons.Rounded.Science,
-                                    title = "演示模式",
-                                    subtitle = "模拟卡 1 (5G SA)、卡 2 (5G NSA) 及多国卫星（北斗/GPS/伽利略等）实时数据",
+                                    title = strings.demoModeTitle,
+                                    subtitle = strings.demoModeSub,
                                     checked = settings.isDemoMode,
                                     onCheckedChange = onDemoModeChange
                                 )
@@ -305,7 +390,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Item 3: About
+                // Section 3: About
                 item(key = "settings_about") {
                     Column(
                         modifier = Modifier.hyperOsCardMotion(
@@ -314,7 +399,7 @@ fun SettingsScreen(
                             overscrollState = overscrollState
                         )
                     ) {
-                        SectionLabel("关于")
+                        SectionLabel(strings.sectionAbout)
                         Spacer(modifier = Modifier.height(8.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -337,12 +422,12 @@ fun SettingsScreen(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "SkyCell v1.4.1 · Material Design 3",
+                                        text = "SkyCell v1.5.0 · Material Design 3",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "支持双卡 4G/5G 频段解析、多国 GNSS 卫星监控与随动指南针方位图，内置类澎湃 OS 物理弹簧动效。",
+                                        text = strings.aboutDesc,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -431,13 +516,13 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun ThemePalettePreviewRow() {
+private fun ThemePalettePreviewRow(label: String) {
     val colors = listOf(
-        "主色" to MaterialTheme.colorScheme.primary,
-        "主容器" to MaterialTheme.colorScheme.primaryContainer,
-        "辅色" to MaterialTheme.colorScheme.secondary,
-        "强调色" to MaterialTheme.colorScheme.tertiary,
-        "表面" to MaterialTheme.colorScheme.surfaceContainerHighest
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.primaryContainer,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.surfaceContainerHighest
     )
     Row(
         modifier = Modifier
@@ -447,12 +532,12 @@ private fun ThemePalettePreviewRow() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "当前调色板",
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            colors.forEach { (_, color) ->
+            colors.forEach { color ->
                 SwatchDot(color = color)
             }
         }

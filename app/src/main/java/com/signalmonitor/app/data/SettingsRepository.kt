@@ -1,44 +1,66 @@
 package com.signalmonitor.app.data
 
 import android.content.Context
-import android.content.res.Configuration
+import com.signalmonitor.app.model.AppLanguage
 import com.signalmonitor.app.model.AppSettings
+import com.signalmonitor.app.model.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Persists user theme (Dark Mode, Monet Dynamic Color) and refresh preferences.
+ * Persists user theme (Follow System / Light / Dark, Monet Dynamic Color),
+ * language, and refresh preferences.
  */
 class SettingsRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val initialDarkMode: Boolean = if (prefs.contains(KEY_DARK_MODE)) {
-        prefs.getBoolean(KEY_DARK_MODE, false)
-    } else {
-        val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        uiMode == Configuration.UI_MODE_NIGHT_YES
+    private val initialThemeMode: ThemeMode = when {
+        prefs.contains(KEY_THEME_MODE) -> ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null))
+        prefs.contains(KEY_DARK_MODE_LEGACY) -> {
+            if (prefs.getBoolean(KEY_DARK_MODE_LEGACY, false)) ThemeMode.DARK else ThemeMode.LIGHT
+        }
+        else -> ThemeMode.SYSTEM
     }
 
     private val _settings = MutableStateFlow(
         AppSettings(
-            isDarkMode = initialDarkMode,
+            themeMode = initialThemeMode,
             isMonetEnabled = prefs.getBoolean(KEY_MONET_ENABLED, true),
+            language = AppLanguage.fromKey(prefs.getString(KEY_LANGUAGE, null)),
             refreshIntervalSeconds = prefs.getInt(KEY_REFRESH_INTERVAL, 2),
             isDemoMode = prefs.getBoolean(KEY_DEMO_MODE, false)
         )
     )
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
+        _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setFollowSystemTheme(followSystem: Boolean, currentSystemDark: Boolean) {
+        val nextMode = if (followSystem) {
+            ThemeMode.SYSTEM
+        } else {
+            if (currentSystemDark) ThemeMode.DARK else ThemeMode.LIGHT
+        }
+        setThemeMode(nextMode)
+    }
+
     fun setDarkMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
-        _settings.value = _settings.value.copy(isDarkMode = enabled)
+        setThemeMode(if (enabled) ThemeMode.DARK else ThemeMode.LIGHT)
     }
 
     fun setMonetEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MONET_ENABLED, enabled).apply()
         _settings.value = _settings.value.copy(isMonetEnabled = enabled)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        prefs.edit().putString(KEY_LANGUAGE, language.key).apply()
+        _settings.value = _settings.value.copy(language = language)
     }
 
     fun setRefreshIntervalSeconds(seconds: Int) {
@@ -54,8 +76,10 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "signal_monitor_prefs"
-        private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DARK_MODE_LEGACY = "dark_mode"
         private const val KEY_MONET_ENABLED = "monet_enabled"
+        private const val KEY_LANGUAGE = "app_language"
         private const val KEY_REFRESH_INTERVAL = "refresh_interval_seconds"
         private const val KEY_DEMO_MODE = "demo_mode"
     }
