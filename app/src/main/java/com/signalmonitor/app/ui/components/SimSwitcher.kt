@@ -1,0 +1,206 @@
+package com.signalmonitor.app.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.signalmonitor.app.model.SatelliteSnapshot
+import com.signalmonitor.app.model.SimSignalSnapshot
+import com.signalmonitor.app.ui.theme.SignalExcellentColor
+import com.signalmonitor.app.ui.theme.SignalFairColor
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private data class SwitcherTabItem(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val statusDotColor: Color
+)
+
+/**
+ * Material Design 3 3-tab sliding-pill switcher: 卡 1 · 卡 2 · 卫星.
+ * Tracks [pagerProgress] (0f..2f) continuously for zero-flash 1:1 swipe and tap gliding.
+ */
+@Composable
+fun SimSwitcher(
+    pagerProgress: Float,
+    sim1: SimSignalSnapshot,
+    sim2: SimSignalSnapshot,
+    satelliteSnapshot: SatelliteSnapshot,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val outlineDim = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+
+    val tabs = listOf(
+        SwitcherTabItem(
+            title = "卡 1",
+            subtitle = formatSimSubtitle(sim1),
+            icon = Icons.Rounded.SimCard,
+            statusDotColor = if (sim1.isInserted) qualityColor(sim1.quality) else outlineDim
+        ),
+        SwitcherTabItem(
+            title = "卡 2",
+            subtitle = formatSimSubtitle(sim2),
+            icon = Icons.Rounded.SimCard,
+            statusDotColor = if (sim2.isInserted) qualityColor(sim2.quality) else outlineDim
+        ),
+        SwitcherTabItem(
+            title = "卫星",
+            subtitle = if (satelliteSnapshot.totalCount > 0) {
+                "${satelliteSnapshot.usedInFixCount}/${satelliteSnapshot.totalCount} 颗"
+            } else {
+                "搜星中"
+            },
+            icon = Icons.Rounded.SatelliteAlt,
+            statusDotColor = when {
+                satelliteSnapshot.hasFix -> SignalExcellentColor
+                satelliteSnapshot.totalCount > 0 -> SignalFairColor
+                else -> outlineDim
+            }
+        )
+    )
+
+    val clampedProgress = pagerProgress.coerceIn(0f, (tabs.size - 1).toFloat())
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp)
+                .height(60.dp)
+        ) {
+            val tabCount = tabs.size
+            val tabWidth = maxWidth / tabCount
+            val tabWidthPx = constraints.maxWidth.toFloat() / tabCount
+
+            // Continuous sliding active indicator pill across 3 tabs
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset((clampedProgress * tabWidthPx).roundToInt(), 0) }
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+            )
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, tab ->
+                    val isSelected = abs(clampedProgress - index) < 0.5f
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(200),
+                        label = "switcher_tab_color_$index"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = tab.statusDotColor,
+                        animationSpec = tween(250),
+                        label = "switcher_dot_color_$index"
+                    )
+
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onSelectTab(index) }
+                            .padding(horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.5.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = tab.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = tab.subtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = contentColor.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatSimSubtitle(sim: SimSignalSnapshot): String {
+    if (!sim.isInserted) return "未插卡"
+    val rsrp = sim.primaryRsrpDbm?.let { "${it}dBm" }
+    return when {
+        sim.primaryBandShort != null && rsrp != null -> "${sim.primaryBandShort} · $rsrp"
+        rsrp != null -> "${sim.generation.shortLabel} · $rsrp"
+        else -> sim.generation.shortLabel
+    }
+}

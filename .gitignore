@@ -1,0 +1,22 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local machine configuration & helper state
+local.properties
+.gdrive_apk_folder_id
+
+# IDE files
+.idea/
+*.iml
+.DS_Store
+*.swp
+*.swo
+.cxx/
+.kotlin/

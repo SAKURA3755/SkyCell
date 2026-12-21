@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Signal bars + radio wave emblem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,70h7c1.66,0 3,1.34 3,3v7c0,1.66 -1.34,3 -3,3h-7c-1.66,0 -3,-1.34 -3,-3v-7c0,-1.66 1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,58h7c1.66,0 3,1.34 3,3v19c0,1.66 -1.34,3 -3,3h-7c-1.66,0 -3,-1.34 -3,-3V61c0,-1.66 1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59,46h7c1.66,0 3,1.34 3,3v31c0,1.66 -1.34,3 -3,3h-7c-1.66,0 -3,-1.34 -3,-3V49c0,-1.66 1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M73,34h7c1.66,0 3,1.34 3,3v43c0,1.66 -1.34,3 -3,3h-7c-1.66,0 -3,-1.34 -3,-3V37c0,-1.66 1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#A7F2D3"
+        android:pathData="M34.5,43c-3.59,0 -6.5,2.91 -6.5,6.5s2.91,6.5 6.5,6.5 6.5,-2.91 6.5,-6.5 -2.91,-6.5 -6.5,-6.5z" />
+</vector>
