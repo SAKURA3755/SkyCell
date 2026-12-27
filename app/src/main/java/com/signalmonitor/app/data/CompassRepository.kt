@@ -1,11 +1,14 @@
 package com.signalmonitor.app.data
 
 import android.content.Context
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.CompassAccuracy
+import com.signalmonitor.app.model.GnssFixLocation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,9 +18,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Provides smooth, low-pass filtered phone compass heading (0° = North, 90° = East,
- * 180° = South, 270° = West) using hardware Rotation Vector fusion with Accel+Mag fallback.
- * Quantizes tiny sub-0.4° micro-jitter so stationary devices emit zero redundant UI invalidations.
+ * Provides smooth, tilt-compensated phone compass heading (0° = North, 90° = East,
+ * 180° = South, 270° = West):
+ * - Automatically remaps coordinate axes when the phone is held upright (pitch > 45°)
+ *   to prevent gimbal-lock / 180° heading flips during natural handheld viewing.
+ * - Applies True North magnetic declination via [GeomagneticField] as soon as a GPS fix is obtained.
+ * - Reports magnetometer calibration quality via [accuracy] to alert on magnetic interference.
  */
 class CompassRepository(context: Context) {
 
@@ -32,43 +38,90 @@ class CompassRepository(context: Context) {
     private val _azimuthDegrees = MutableStateFlow(0f)
     val azimuthDegrees: StateFlow<Float> = _azimuthDegrees.asStateFlow()
 
+    private val _accuracy = MutableStateFlow(CompassAccuracy.HIGH)
+    val accuracy: StateFlow<CompassAccuracy> = _accuracy.asStateFlow()
+
+    private val _isTrueNorth = MutableStateFlow(false)
+    val isTrueNorth: StateFlow<Boolean> = _isTrueNorth.asStateFlow()
+
     private var isStarted = false
     private val rotationMatrix = FloatArray(9)
+    private val remappedMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
     private val accelBuffer = FloatArray(3)
     private val magBuffer = FloatArray(3)
     private var hasAccel = false
     private var hasMag = false
 
+    @Volatile
+    private var magneticDeclinationDeg: Float = 0f
+
     private var smoothSin = 0.0
     private var smoothCos = 1.0
     private var hasInitialized = false
     private var lastEmittedDeg = -999f
 
+    /**
+     * Updates local magnetic declination from a valid GNSS fix so headings point to True North.
+     */
+    fun updateLocation(location: GnssFixLocation?) {
+        if (location == null) return
+        try {
+            val field = GeomagneticField(
+                location.latitude.toFloat(),
+                location.longitude.toFloat(),
+                (location.altitudeMeters ?: 0.0).toFloat(),
+                System.currentTimeMillis()
+            )
+            magneticDeclinationDeg = field.declination
+            _isTrueNorth.value = true
+        } catch (_: Exception) {
+        }
+    }
+
     private val listener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            val rawAzimuthRad: Float? = when (event.sensor.type) {
+            val matrixReady = when (event.sensor.type) {
                 Sensor.TYPE_ROTATION_VECTOR -> {
                     SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
-                    orientationAngles[0]
+                    true
                 }
                 Sensor.TYPE_ACCELEROMETER -> {
                     System.arraycopy(event.values, 0, accelBuffer, 0, 3)
                     hasAccel = true
-                    computeAccelMagAzimuth()
+                    hasMag && SensorManager.getRotationMatrix(rotationMatrix, null, accelBuffer, magBuffer)
                 }
                 Sensor.TYPE_MAGNETIC_FIELD -> {
                     System.arraycopy(event.values, 0, magBuffer, 0, 3)
                     hasMag = true
-                    computeAccelMagAzimuth()
+                    hasAccel && SensorManager.getRotationMatrix(rotationMatrix, null, accelBuffer, magBuffer)
                 }
-                else -> null
+                else -> false
             }
 
-            if (rawAzimuthRad != null) {
-                val s = sin(rawAzimuthRad.toDouble())
-                val c = cos(rawAzimuthRad.toDouble())
+            if (matrixReady) {
+                // Check phone tilt: when tilted upright (|pitch| > ~45°), remap Y->Z so azimuth stays stable!
+                SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                val pitchDeg = Math.toDegrees(orientationAngles[1].toDouble())
+                val rawAzimuthRad = if (abs(pitchDeg) > 48.0) {
+                    val ok = SensorManager.remapCoordinateSystem(
+                        rotationMatrix,
+                        SensorManager.AXIS_X,
+                        SensorManager.AXIS_Z,
+                        remappedMatrix
+                    )
+                    if (ok) {
+                        SensorManager.getOrientation(remappedMatrix, orientationAngles)
+                    }
+                    orientationAngles[0]
+                } else {
+                    orientationAngles[0]
+                }
+
+                // Add True North declination offset (0 when no GPS fix yet)
+                val trueAzimuthRad = rawAzimuthRad + Math.toRadians(magneticDeclinationDeg.toDouble())
+                val s = sin(trueAzimuthRad)
+                val c = cos(trueAzimuthRad)
                 if (!hasInitialized) {
                     smoothSin = s
                     smoothCos = c
@@ -79,7 +132,6 @@ class CompassRepository(context: Context) {
                     smoothCos = smoothCos * (1.0 - alpha) + c * alpha
                 }
                 val filteredDeg = ((Math.toDegrees(atan2(smoothSin, smoothCos)).toFloat() % 360f) + 360f) % 360f
-                // Suppress sub-0.4° micro-noise when phone is still
                 if (lastEmittedDeg < -100f || abs(GnssDecoder.shortestAngleDelta(lastEmittedDeg, filteredDeg)) >= 0.4f) {
                     lastEmittedDeg = filteredDeg
                     _azimuthDegrees.value = filteredDeg
@@ -88,16 +140,15 @@ class CompassRepository(context: Context) {
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-            // No-op
+            if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+                _accuracy.value = when (accuracy) {
+                    SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> CompassAccuracy.HIGH
+                    SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> CompassAccuracy.MEDIUM
+                    SensorManager.SENSOR_STATUS_ACCURACY_LOW -> CompassAccuracy.LOW
+                    else -> CompassAccuracy.UNRELIABLE
+                }
+            }
         }
-    }
-
-    private fun computeAccelMagAzimuth(): Float? {
-        if (!hasAccel || !hasMag) return null
-        val ok = SensorManager.getRotationMatrix(rotationMatrix, null, accelBuffer, magBuffer)
-        if (!ok) return null
-        SensorManager.getOrientation(rotationMatrix, orientationAngles)
-        return orientationAngles[0]
     }
 
     fun start() {

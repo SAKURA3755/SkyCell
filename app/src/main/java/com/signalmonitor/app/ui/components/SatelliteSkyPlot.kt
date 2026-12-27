@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ScreenRotationAlt
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -30,6 +34,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.CompassAccuracy
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
 import com.signalmonitor.app.ui.i18n.LocalAppStrings
@@ -90,17 +96,24 @@ private data class PlottedSatellite(
 )
 
 /**
- * Circular satellite sky-plot radar card with localized N/E/S/W compass bezel.
+ * Circular satellite sky-plot radar card featuring:
+ * - Tilt-compensated True-North / Magnetic-North live compass rotation
+ * - 1-tap toggle between Heading-Up (rotating) and North-Up (fixed North)
+ * - Magnetic interference calibration warning when accuracy drops
  */
 @Composable
 fun SatelliteSkyPlotCard(
     satellites: List<SatelliteInfo>,
     azimuthFlow: StateFlow<Float>,
+    compassAccuracyFlow: StateFlow<CompassAccuracy>,
+    isTrueNorthFlow: StateFlow<Boolean>,
     hasCompassSensor: Boolean,
     selectedConstellation: SatelliteConstellation?,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    var lockNorthUp by remember { mutableStateOf(false) }
+
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
@@ -136,7 +149,7 @@ fun SatelliteSkyPlotCard(
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -159,11 +172,55 @@ fun SatelliteSkyPlotCard(
                     )
                 }
 
-                CompassHeadingPill(
-                    azimuthFlow = azimuthFlow,
-                    hasCompassSensor = hasCompassSensor
-                )
+                // 1-tap toggle between Heading-Up (rotating) and North-Up (fixed)
+                if (hasCompassSensor) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { lockNorthUp = !lockNorthUp },
+                        shape = RoundedCornerShape(50),
+                        color = if (lockNorthUp) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (lockNorthUp) Icons.Rounded.Lock else Icons.Rounded.ScreenRotationAlt,
+                                contentDescription = null,
+                                tint = if (lockNorthUp) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (lockNorthUp) strings.northUpLockLabel else strings.headingUpLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (lockNorthUp) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                }
             }
+
+            CompassHeadingRow(
+                azimuthFlow = azimuthFlow,
+                isTrueNorthFlow = isTrueNorthFlow,
+                compassAccuracyFlow = compassAccuracyFlow,
+                hasCompassSensor = hasCompassSensor
+            )
 
             Box(
                 modifier = Modifier
@@ -174,6 +231,7 @@ fun SatelliteSkyPlotCard(
                 SkyPlotCanvas(
                     plottedSatellites = plottedSatellites,
                     azimuthFlow = azimuthFlow,
+                    lockNorthUp = lockNorthUp || !hasCompassSensor,
                     northLabel = strings.northShort,
                     eastLabel = strings.eastShort,
                     southLabel = strings.southShort,
@@ -234,32 +292,96 @@ fun SatelliteSkyPlotCard(
 }
 
 @Composable
-private fun CompassHeadingPill(
+private fun CompassHeadingRow(
     azimuthFlow: StateFlow<Float>,
+    isTrueNorthFlow: StateFlow<Boolean>,
+    compassAccuracyFlow: StateFlow<CompassAccuracy>,
     hasCompassSensor: Boolean
 ) {
     val strings = LocalAppStrings.current
     val azimuth by azimuthFlow.collectAsStateWithLifecycle()
+    val isTrueNorth by isTrueNorthFlow.collectAsStateWithLifecycle()
+    val accuracy by compassAccuracyFlow.collectAsStateWithLifecycle()
+
     val normHeading = (((azimuth % 360f) + 360f) % 360f).roundToInt() % 360
     val cardinalLabel = strings.azimuthToCardinal(azimuth)
+    val needsCalibration = hasCompassSensor &&
+        (accuracy == CompassAccuracy.LOW || accuracy == CompassAccuracy.UNRELIABLE)
 
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer
-    ) {
-        Text(
-            text = if (hasCompassSensor) {
-                strings.headingReadout(normHeading, cardinalLabel)
-            } else {
-                strings.noCompassSensor
-            },
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontFeatureSettings = "tnum"
-            ),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = if (hasCompassSensor) {
+                        strings.headingReadout(normHeading, cardinalLabel)
+                    } else {
+                        strings.noCompassSensor
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+
+            if (hasCompassSensor) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isTrueNorth) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                ) {
+                    Text(
+                        text = if (isTrueNorth) strings.trueNorthTag else strings.magneticNorthTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isTrueNorth) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        if (needsCalibration) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = strings.compassCalibrateWarning,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -267,17 +389,19 @@ private fun CompassHeadingPill(
 private fun SkyPlotCanvas(
     plottedSatellites: List<PlottedSatellite>,
     azimuthFlow: StateFlow<Float>,
+    lockNorthUp: Boolean,
     northLabel: String,
     eastLabel: String,
     southLabel: String,
     westLabel: String
 ) {
     val azimuthDegrees by azimuthFlow.collectAsStateWithLifecycle()
+    val targetAngle = if (lockNorthUp) 0f else azimuthDegrees
 
-    var continuousHeading by remember { mutableFloatStateOf(azimuthDegrees) }
-    LaunchedEffect(azimuthDegrees) {
+    var continuousHeading by remember { mutableFloatStateOf(targetAngle) }
+    LaunchedEffect(targetAngle) {
         val currentWrapped = ((continuousHeading % 360f) + 360f) % 360f
-        continuousHeading += GnssDecoder.shortestAngleDelta(currentWrapped, azimuthDegrees)
+        continuousHeading += GnssDecoder.shortestAngleDelta(currentWrapped, targetAngle)
     }
     val smoothHeadingState = animateFloatAsState(
         targetValue = continuousHeading,

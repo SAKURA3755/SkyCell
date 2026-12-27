@@ -41,6 +41,7 @@ data class AppSettings(
     val isMonetEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val refreshIntervalSeconds: Int = 2,
+    val keepScreenOn: Boolean = false,
     val isDemoMode: Boolean = false
 ) {
     val followSystemTheme: Boolean

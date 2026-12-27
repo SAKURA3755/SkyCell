@@ -1,5 +1,6 @@
 package com.signalmonitor.app.gnss
 
+import com.signalmonitor.app.model.GnssFixLocation
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
 import com.signalmonitor.app.model.SatelliteSnapshot
@@ -7,7 +8,7 @@ import kotlin.random.Random
 
 /**
  * Generates realistic multi-constellation GNSS satellite snapshots (BeiDou, GPS, GLONASS,
- * Galileo, QZSS, NavIC) for demo mode previewing.
+ * Galileo, QZSS, NavIC) including dual-frequency signals and GPS fix telemetry for demo mode.
  */
 class DemoSatelliteProvider {
 
@@ -49,16 +50,25 @@ class DemoSatelliteProvider {
     )
 
     fun nextSnapshot(): SatelliteSnapshot {
-        val jittered = baseSatellites.map { sat ->
+        val jittered = baseSatellites.mapIndexed { idx, sat ->
             val deltaCn0 = (Random.nextFloat() - 0.5f) * 2.2f
             val newCn0 = (sat.cn0DbHz + deltaCn0).coerceIn(10f, 49f)
-            sat.copy(cn0DbHz = newCn0)
+            sat.copy(cn0DbHz = newCn0, instanceIndex = idx)
         }
+        val accuracy = 2.6f + Random.nextFloat() * 1.2f
         return SatelliteSnapshot(
             satellites = jittered,
             isGnssEnabled = true,
             hasFix = true,
-            fixAccuracyMeters = (2.8f + Random.nextFloat() * 1.4f),
+            fixAccuracyMeters = accuracy,
+            fixLocation = GnssFixLocation(
+                latitude = 35.681236 + (Random.nextDouble() - 0.5) * 0.00004,
+                longitude = 139.767125 + (Random.nextDouble() - 0.5) * 0.00004,
+                altitudeMeters = 42.5 + (Random.nextDouble() - 0.5) * 1.2,
+                speedMetersPerSec = 0.2f + Random.nextFloat() * 0.8f,
+                accuracyMeters = accuracy
+            ),
+            ttffSeconds = 3.2f,
             lastUpdatedMillis = System.currentTimeMillis()
         )
     }

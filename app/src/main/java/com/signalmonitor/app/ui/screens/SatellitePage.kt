@@ -1,5 +1,7 @@
 package com.signalmonitor.app.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -24,18 +26,25 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -47,11 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.CompassAccuracy
 import com.signalmonitor.app.model.ConstellationGroupSummary
+import com.signalmonitor.app.model.GnssFixLocation
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
 import com.signalmonitor.app.model.SatelliteSnapshot
@@ -70,22 +83,32 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Third tab page: GNSS Satellite Monitor (fully localized + virtualized for 60+ satellites).
+ * Third tab page: GNSS Satellite Monitor.
+ * - Top: Total count, live GPS position/altitude/speed/TTFF, and clickable flag-labeled country tiles
+ * - Middle: Tilt-compensated True-North circular Sky Plot with North-Up lock & calibration alerts
+ * - Bottom: Virtualized 60+ satellite list with "In Fix Only" chip and tap-for-detail modal sheet
  */
 @Composable
 fun SatelliteTelemetryPage(
     satelliteFlow: StateFlow<SatelliteSnapshot>,
     azimuthFlow: StateFlow<Float>,
+    compassAccuracyFlow: StateFlow<CompassAccuracy>,
+    isTrueNorthFlow: StateFlow<Boolean>,
     hasCompassSensor: Boolean,
     isDemoMode: Boolean,
+    onCopyCoords: (String) -> Unit,
     onEnableDemoMode: () -> Unit,
     onScrolledChanged: (Boolean) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
     val snapshot by satelliteFlow.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val overscrollState = rememberHyperOsOverscrollState()
+
     var selectedConstellation by remember { mutableStateOf<SatelliteConstellation?>(null) }
+    var filterUsedOnly by remember { mutableStateOf(false) }
+    var selectedSatellite by remember { mutableStateOf<SatelliteInfo?>(null) }
 
     LaunchedEffect(snapshot.satellites) {
         if (selectedConstellation != null &&
@@ -104,11 +127,11 @@ fun SatelliteTelemetryPage(
         onScrolledChanged(isScrolled)
     }
 
-    val displayedSatellites = remember(snapshot.satellites, selectedConstellation) {
-        if (selectedConstellation == null) {
-            snapshot.satellites
-        } else {
-            snapshot.satellites.filter { it.constellation == selectedConstellation }
+    val displayedSatellites = remember(snapshot.satellites, selectedConstellation, filterUsedOnly) {
+        snapshot.satellites.filter { sat ->
+            val matchConstellation = selectedConstellation == null || sat.constellation == selectedConstellation
+            val matchUsed = !filterUsedOnly || sat.usedInFix
+            matchConstellation && matchUsed
         }
     }
 
@@ -134,6 +157,7 @@ fun SatelliteTelemetryPage(
                 SatelliteOverviewCard(
                     snapshot = snapshot,
                     selectedConstellation = selectedConstellation,
+                    onCopyCoords = onCopyCoords,
                     onSelectConstellation = { tapped ->
                         selectedConstellation = if (selectedConstellation == tapped) null else tapped
                     }
@@ -154,6 +178,8 @@ fun SatelliteTelemetryPage(
                 SatelliteSkyPlotCard(
                     satellites = snapshot.satellites,
                     azimuthFlow = azimuthFlow,
+                    compassAccuracyFlow = compassAccuracyFlow,
+                    isTrueNorthFlow = isTrueNorthFlow,
                     hasCompassSensor = hasCompassSensor,
                     selectedConstellation = selectedConstellation
                 )
@@ -180,10 +206,10 @@ fun SatelliteTelemetryPage(
                     modifier = Modifier.padding(
                         start = 18.dp,
                         end = 18.dp,
-                        top = 18.dp,
-                        bottom = if (displayedSatellites.isEmpty()) 18.dp else 8.dp
+                        top = 16.dp,
+                        bottom = if (displayedSatellites.isEmpty()) 18.dp else 6.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -201,12 +227,29 @@ fun SatelliteTelemetryPage(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (selectedConstellation != null) {
                             TextButton(onClick = { selectedConstellation = null }) {
                                 Text(strings.showAll)
                             }
+                        }
+                    }
+
+                    // Quick "In Fix Only" toggle chip when satellites are available
+                    if (snapshot.satellites.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = filterUsedOnly,
+                                onClick = { filterUsedOnly = !filterUsedOnly },
+                                label = { Text("${strings.filterUsedOnly} (${snapshot.usedInFixCount})") }
+                            )
                         }
                     }
 
@@ -216,7 +259,7 @@ fun SatelliteTelemetryPage(
                                 .fillMaxWidth()
                                 .padding(vertical = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
                                 text = if (!snapshot.isGnssEnabled) {
@@ -232,9 +275,28 @@ fun SatelliteTelemetryPage(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (!isDemoMode) {
-                                FilledTonalButton(onClick = onEnableDemoMode) {
-                                    Text(strings.btnPreviewDemo)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!snapshot.isGnssEnabled) {
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                                                )
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                    ) {
+                                        Text(strings.btnOpenLocationSettings)
+                                    }
+                                }
+                                if (!isDemoMode) {
+                                    FilledTonalButton(onClick = onEnableDemoMode) {
+                                        Text(strings.btnPreviewDemo)
+                                    }
                                 }
                             }
                         }
@@ -265,11 +327,13 @@ fun SatelliteTelemetryPage(
                 color = listCardContainerColor
             ) {
                 Column(
-                    modifier = Modifier.padding(
-                        start = 18.dp,
-                        end = 18.dp,
-                        bottom = if (isLast) 14.dp else 0.dp
-                    )
+                    modifier = Modifier
+                        .clickable { selectedSatellite = sat }
+                        .padding(
+                            start = 18.dp,
+                            end = 18.dp,
+                            bottom = if (isLast) 14.dp else 0.dp
+                        )
                 ) {
                     SatelliteListItemRow(sat = sat)
                     if (!isLast) {
@@ -285,12 +349,20 @@ fun SatelliteTelemetryPage(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+
+    selectedSatellite?.let { sat ->
+        SatelliteDetailBottomSheet(
+            satellite = sat,
+            onDismiss = { selectedSatellite = null }
+        )
+    }
 }
 
 @Composable
 private fun SatelliteOverviewCard(
     snapshot: SatelliteSnapshot,
     selectedConstellation: SatelliteConstellation?,
+    onCopyCoords: (String) -> Unit,
     onSelectConstellation: (SatelliteConstellation) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -409,10 +481,19 @@ private fun SatelliteOverviewCard(
                     MetricPill(
                         label = strings.avgCn0Label,
                         value = if (snapshot.averageCn0DbHz > 0f) {
-                            "${String.format("%.1f", snapshot.averageCn0DbHz)} dB"
+                            "${String.format(Locale.US, "%.1f", snapshot.averageCn0DbHz)} dB"
                         } else "--"
                     )
                 }
+            }
+
+            // Live GPS Coordinates, Altitude, Speed & TTFF strip (tap to copy coordinates)
+            snapshot.fixLocation?.let { loc ->
+                GpsFixTelemetryStrip(
+                    location = loc,
+                    ttffSeconds = snapshot.ttffSeconds,
+                    onCopyCoords = onCopyCoords
+                )
             }
 
             if (groups.isNotEmpty()) {
@@ -460,6 +541,207 @@ private fun SatelliteOverviewCard(
                             if (rowGroups.size == 1) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GpsFixTelemetryStrip(
+    location: GnssFixLocation,
+    ttffSeconds: Float?,
+    onCopyCoords: (String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val coordsText = GnssDecoder.formatCoordinates(location)
+    val plainLatLon = String.format(Locale.US, "%.6f, %.6f", location.latitude, location.longitude)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hyperOsPressScale(0.985f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onCopyCoords(plainLatLon) },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = coordsText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ContentCopy,
+                    contentDescription = strings.tapToCopyHint,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                location.altitudeMeters?.let { alt ->
+                    Text(
+                        text = "${strings.altitudeLabel} ${String.format(Locale.US, "%.1f m", alt)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                location.speedKmh?.let { kmh ->
+                    Text(
+                        text = "${strings.speedLabel} ${String.format(Locale.US, "%.1f km/h", kmh)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                ttffSeconds?.let { ttff ->
+                    Text(
+                        text = "${strings.ttffLabel} ${String.format(Locale.US, "%.1f s", ttff)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SatelliteDetailBottomSheet(
+    satellite: SatelliteInfo,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val groupColor = constellationColor(satellite.constellation)
+    val azimInt = satellite.azimuthDegrees.roundToInt() % 360
+    val elevInt = satellite.elevationDegrees.roundToInt()
+    val cardinal = strings.azimuthToCardinal(satellite.azimuthDegrees)
+
+    val freqText = when {
+        satellite.carrierBandLabel != null && satellite.carrierFrequencyMHz != null ->
+            "${satellite.carrierBandLabel} (${String.format(Locale.US, "%.2f MHz", satellite.carrierFrequencyMHz)})"
+        satellite.carrierBandLabel != null -> satellite.carrierBandLabel
+        satellite.carrierFrequencyMHz != null -> String.format(Locale.US, "%.2f MHz", satellite.carrierFrequencyMHz)
+        else -> "--"
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(groupColor.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = satellite.shortId,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = groupColor
+                    )
+                }
+                Column {
+                    Text(
+                        text = strings.constellationTitle(satellite.constellation),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "SVID / PRN #${satellite.svid} · ${strings.satDetailTitle}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            val rows = listOf(
+                strings.satDetailFixStatus to if (satellite.usedInFix) strings.satUsedTag else strings.satTrackTag,
+                strings.satDetailCn0 to if (satellite.cn0DbHz > 0f) {
+                    String.format(Locale.US, "%.1f dB-Hz", satellite.cn0DbHz)
+                } else "--",
+                strings.satDetailCarrierFreq to freqText,
+                strings.satDetailElev to "${elevInt}°",
+                strings.satDetailAzim to "${azimInt}° ($cardinal)",
+                strings.satDetailEphemeris to if (satellite.hasEphemeris) strings.yesLabel else strings.noLabel,
+                strings.satDetailAlmanac to if (satellite.hasAlmanac) strings.yesLabel else strings.noLabel
+            )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    rows.forEachIndexed { idx, (k, v) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = k,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = v,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (idx < rows.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
                         }
                     }
                 }
@@ -646,7 +928,7 @@ private fun SatelliteListItemRow(sat: SatelliteInfo) {
             ) {
                 Text(
                     text = if (sat.cn0DbHz > 0f) {
-                        "${String.format("%.1f", sat.cn0DbHz)} dB"
+                        "${String.format(Locale.US, "%.1f", sat.cn0DbHz)} dB"
                     } else "--",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFeatureSettings = "tnum"

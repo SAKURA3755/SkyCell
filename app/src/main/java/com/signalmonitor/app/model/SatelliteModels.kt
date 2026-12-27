@@ -25,7 +25,34 @@ enum class SatelliteConstellation(
 }
 
 /**
+ * Live GNSS location fix telemetry (coordinates, altitude, speed, TTFF).
+ */
+@Immutable
+data class GnssFixLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeMeters: Double? = null,
+    val speedMetersPerSec: Float? = null,
+    val accuracyMeters: Float? = null
+) {
+    val speedKmh: Float?
+        get() = speedMetersPerSec?.takeIf { it >= 0f }?.let { it * 3.6f }
+}
+
+/**
+ * Compass calibration quality reported by hardware magnetometer / rotation vector sensor.
+ */
+enum class CompassAccuracy {
+    HIGH,
+    MEDIUM,
+    LOW,
+    UNRELIABLE
+}
+
+/**
  * Single tracked GNSS satellite telemetry item.
+ * [instanceIndex] disambiguates multi-signal / dual-frequency entries sharing the same SVID
+ * so LazyColumn keys are guaranteed collision-free even with 60+ signals.
  */
 @Immutable
 data class SatelliteInfo(
@@ -38,11 +65,12 @@ data class SatelliteInfo(
     val hasEphemeris: Boolean = false,
     val hasAlmanac: Boolean = false,
     val carrierFrequencyMHz: Double? = null,
-    val carrierBandLabel: String? = null
+    val carrierBandLabel: String? = null,
+    val instanceIndex: Int = 0
 ) {
     val shortId: String = "${constellation.codePrefix}${svid.toString().padStart(2, '0')}"
 
-    val uniqueKey: String = "${constellation.ordinal}_${svid}_${carrierBandLabel.orEmpty()}"
+    val uniqueKey: String = "${constellation.ordinal}_${svid}_${carrierBandLabel.orEmpty()}_$instanceIndex"
 }
 
 /**
@@ -65,6 +93,8 @@ data class SatelliteSnapshot(
     val isGnssEnabled: Boolean = true,
     val hasFix: Boolean = false,
     val fixAccuracyMeters: Float? = null,
+    val fixLocation: GnssFixLocation? = null,
+    val ttffSeconds: Float? = null,
     val lastUpdatedMillis: Long = System.currentTimeMillis()
 ) {
     val totalCount: Int = satellites.size

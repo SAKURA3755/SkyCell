@@ -26,7 +26,10 @@ import com.signalmonitor.app.model.RadioGeneration
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.telephony.BandDecoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
@@ -34,6 +37,7 @@ import kotlin.coroutines.resume
 /**
  * Reads dual-SIM 4G LTE and 5G NR band & RF metrics via Android's SubscriptionManager,
  * subscription-scoped TelephonyManager, API 31+ TelephonyDisplayInfo callbacks, and TrafficStats.
+ * Hardened with per-modem timeouts, parallel slot querying, and PLMN-isolated neighbor lists.
  */
 class TelephonySignalRepository(private val context: Context) {
 
@@ -41,18 +45,16 @@ class TelephonySignalRepository(private val context: Context) {
         context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
     private val subscriptionManager =
         context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(2)
 
-    private val historyBySlot = mutableMapOf(
-        0 to ArrayDeque<Int>(),
-        1 to ArrayDeque<Int>()
-    )
+    private val historyBySlot = ConcurrentHashMap<Int, ArrayDeque<Int>>().apply {
+        put(0, ArrayDeque())
+        put(1, ArrayDeque())
+    }
 
-    // Tracks API 31+ override network type (5G-A, 5G NSA, LTE CA) per subscriptionId
     private val overrideNetworkTypeBySubId = ConcurrentHashMap<Int, Int>()
     private val registeredDisplayCallbacks = ConcurrentHashMap<Int, Any>()
 
-    // Mobile traffic byte deltas for real-time cellular speed display
     private var lastMobileRxBytes: Long = -1L
     private var lastMobileTxBytes: Long = -1L
     private var lastTrafficTimeMs: Long = 0L
@@ -67,9 +69,6 @@ class TelephonySignalRepository(private val context: Context) {
         return phoneState && fineLocation
     }
 
-    /**
-     * Computes instantaneous cellular mobile data download/upload speed (bytes/sec).
-     */
     fun readMobileTrafficSpeed(): TrafficSpeed {
         val now = System.currentTimeMillis()
         val rx = TrafficStats.getMobileRxBytes()
@@ -124,9 +123,9 @@ class TelephonySignalRepository(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun readDualSimSnapshots(): Pair<SimSignalSnapshot, SimSignalSnapshot> {
+    suspend fun readDualSimSnapshots(): Pair<SimSignalSnapshot, SimSignalSnapshot> = coroutineScope {
         if (!hasRequiredPermissions()) {
-            return emptySlot(0) to emptySlot(1)
+            return@coroutineScope emptySlot(0) to emptySlot(1)
         }
 
         val activeSubs: List<SubscriptionInfo> = try {
@@ -141,29 +140,34 @@ class TelephonySignalRepository(private val context: Context) {
         val slot0Sub = activeSubs.firstOrNull { it.simSlotIndex == 0 }
         val slot1Sub = activeSubs.firstOrNull { it.simSlotIndex == 1 }
 
-        val sim1 = if (slot0Sub != null) {
-            buildSnapshotForSubscription(
-                sub = slot0Sub,
-                slotIndex = 0,
-                isDefaultData = slot0Sub.subscriptionId == defaultDataSubId,
-                isDefaultVoice = slot0Sub.subscriptionId == defaultVoiceSubId
-            )
-        } else {
-            emptySlot(0)
+        // Query both SIM slots in parallel so a sluggish secondary modem never stalls SIM 1
+        val sim1Deferred = async {
+            if (slot0Sub != null) {
+                buildSnapshotForSubscription(
+                    sub = slot0Sub,
+                    slotIndex = 0,
+                    isDefaultData = slot0Sub.subscriptionId == defaultDataSubId,
+                    isDefaultVoice = slot0Sub.subscriptionId == defaultVoiceSubId
+                )
+            } else {
+                emptySlot(0)
+            }
         }
 
-        val sim2 = if (slot1Sub != null) {
-            buildSnapshotForSubscription(
-                sub = slot1Sub,
-                slotIndex = 1,
-                isDefaultData = slot1Sub.subscriptionId == defaultDataSubId,
-                isDefaultVoice = slot1Sub.subscriptionId == defaultVoiceSubId
-            )
-        } else {
-            emptySlot(1)
+        val sim2Deferred = async {
+            if (slot1Sub != null) {
+                buildSnapshotForSubscription(
+                    sub = slot1Sub,
+                    slotIndex = 1,
+                    isDefaultData = slot1Sub.subscriptionId == defaultDataSubId,
+                    isDefaultVoice = slot1Sub.subscriptionId == defaultVoiceSubId
+                )
+            } else {
+                emptySlot(1)
+            }
         }
 
-        return sim1 to sim2
+        sim1Deferred.await() to sim2Deferred.await()
     }
 
     @SuppressLint("MissingPermission")
@@ -175,7 +179,7 @@ class TelephonySignalRepository(private val context: Context) {
     ): SimSignalSnapshot {
         val subTm = telephonyManager.createForSubscriptionId(sub.subscriptionId)
         ensureDisplayInfoCallback(sub.subscriptionId, subTm)
-        val rawCells = fetchFreshCellInfo(subTm)
+        val rawCells = fetchFreshCellInfoWithTimeout(subTm)
         val signalStrength = subTm.signalStrength
 
         val subMcc = sub.mccString
@@ -255,7 +259,9 @@ class TelephonySignalRepository(private val context: Context) {
             nrCells = nrCells,
             lteCells = lteCells,
             servingNr = matchedNrCell,
-            servingLte = matchedLteCell
+            servingLte = matchedLteCell,
+            subMcc = subMcc,
+            subMnc = subMnc
         )
 
         return SimSignalSnapshot(
@@ -274,37 +280,40 @@ class TelephonySignalRepository(private val context: Context) {
             nrParams = nrParams,
             lteParams = lteParams,
             neighborCells = neighbors,
-            rsrpHistory = historyBySlot[slotIndex]?.toList().orEmpty(),
+            rsrpHistory = synchronized(historyBySlot) {
+                historyBySlot[slotIndex]?.toList().orEmpty()
+            },
             lastUpdatedMillis = System.currentTimeMillis()
         )
     }
 
+    /**
+     * Guards [TelephonyManager.requestCellInfoUpdate] with a 1.8s timeout so OEM modems that
+     * drop callbacks on idle/roaming slots never freeze polling permanently.
+     */
     @SuppressLint("MissingPermission")
-    private suspend fun fetchFreshCellInfo(subTm: TelephonyManager): List<CellInfo> {
-        return suspendCancellableCoroutine { cont ->
-            try {
-                subTm.requestCellInfoUpdate(
-                    executor,
-                    object : TelephonyManager.CellInfoCallback() {
-                        override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
-                            if (cont.isActive) {
-                                cont.resume(cellInfo)
+    private suspend fun fetchFreshCellInfoWithTimeout(subTm: TelephonyManager): List<CellInfo> {
+        val fresh = withTimeoutOrNull(1800L) {
+            suspendCancellableCoroutine<List<CellInfo>> { cont ->
+                try {
+                    subTm.requestCellInfoUpdate(
+                        executor,
+                        object : TelephonyManager.CellInfoCallback() {
+                            override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                                if (cont.isActive) cont.resume(cellInfo)
                             }
-                        }
 
-                        override fun onError(errorCode: Int, detail: Throwable?) {
-                            if (cont.isActive) {
-                                cont.resume(safeAllCellInfo(subTm))
+                            override fun onError(errorCode: Int, detail: Throwable?) {
+                                if (cont.isActive) cont.resume(safeAllCellInfo(subTm))
                             }
                         }
-                    }
-                )
-            } catch (_: Exception) {
-                if (cont.isActive) {
-                    cont.resume(safeAllCellInfo(subTm))
+                    )
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resume(safeAllCellInfo(subTm))
                 }
             }
         }
+        return fresh ?: safeAllCellInfo(subTm)
     }
 
     @SuppressLint("MissingPermission")
@@ -566,10 +575,17 @@ class TelephonySignalRepository(private val context: Context) {
         nrCells: List<CellInfoNr>,
         lteCells: List<CellInfoLte>,
         servingNr: CellInfoNr?,
-        servingLte: CellInfoLte?
+        servingLte: CellInfoLte?,
+        subMcc: String?,
+        subMnc: String?
     ): List<NeighborCellInfo> {
         val list = mutableListOf<NeighborCellInfo>()
-        nrCells.filter { it !== servingNr && !it.isRegistered }.forEach { cell ->
+        nrCells.filter { cell ->
+            if (cell === servingNr || cell.isRegistered) return@filter false
+            val id = cell.cellIdentity as CellIdentityNr
+            // Keep if PLMN is blank (common for neighbor reports) or matches this SIM's PLMN
+            id.mccString.isNullOrBlank() || matchesPlmn(id.mccString, id.mncString, subMcc, subMnc)
+        }.forEach { cell ->
             val id = cell.cellIdentity as CellIdentityNr
             val sig = cell.cellSignalStrength as CellSignalStrengthNr
             val arfcn = id.nrarfcn.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
@@ -586,7 +602,11 @@ class TelephonySignalRepository(private val context: Context) {
                 rsrqDb = sig.ssRsrq.takeIf { isValidSignalValue(it) }
             )
         }
-        lteCells.filter { it !== servingLte && !it.isRegistered }.forEach { cell ->
+        lteCells.filter { cell ->
+            if (cell === servingLte || cell.isRegistered) return@filter false
+            val id = cell.cellIdentity
+            id.mccString.isNullOrBlank() || matchesPlmn(id.mccString, id.mncString, subMcc, subMnc)
+        }.forEach { cell ->
             val id = cell.cellIdentity
             val sig = cell.cellSignalStrength
             val earfcn = id.earfcn.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
@@ -603,7 +623,6 @@ class TelephonySignalRepository(private val context: Context) {
                 rsrqDb = sig.rsrq.takeIf { isValidSignalValue(it) }
             )
         }
-        // Sort strongest signal first, keep top 10
         return list.sortedByDescending { it.rsrpDbm ?: Int.MIN_VALUE }.take(10)
     }
 
@@ -612,18 +631,22 @@ class TelephonySignalRepository(private val context: Context) {
     }
 
     private fun appendHistory(slotIndex: Int, rsrp: Int) {
-        val queue = historyBySlot.getOrPut(slotIndex) { ArrayDeque() }
-        queue.addLast(rsrp)
-        while (queue.size > 30) {
-            queue.removeFirst()
+        synchronized(historyBySlot) {
+            val queue = historyBySlot.getOrPut(slotIndex) { ArrayDeque() }
+            queue.addLast(rsrp)
+            while (queue.size > 30) {
+                queue.removeFirst()
+            }
         }
     }
 
     private fun emptySlot(slotIndex: Int): SimSignalSnapshot = SimSignalSnapshot(
         slotIndex = slotIndex,
         isInserted = false,
-        carrierName = "未插卡",
+        carrierName = "",
         generation = RadioGeneration.NO_SERVICE,
-        rsrpHistory = historyBySlot[slotIndex]?.toList().orEmpty()
+        rsrpHistory = synchronized(historyBySlot) {
+            historyBySlot[slotIndex]?.toList().orEmpty()
+        }
     )
 }

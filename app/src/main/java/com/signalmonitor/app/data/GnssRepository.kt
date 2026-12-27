@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.GnssFixLocation
 import com.signalmonitor.app.model.SatelliteInfo
 import com.signalmonitor.app.model.SatelliteSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,8 @@ import java.util.concurrent.Executors
 
 /**
  * Listens to Android's hardware GNSS receiver via [LocationManager.registerGnssStatusCallback]
- * and lightweight GPS location updates so satellites are actively tracked while foregrounded.
+ * and lightweight GPS location updates so satellites, coordinates, altitude, speed, and TTFF
+ * are tracked cleanly while foregrounded.
  */
 class GnssRepository(private val context: Context) {
 
@@ -38,6 +40,8 @@ class GnssRepository(private val context: Context) {
 
     private var isStarted = false
     private var latestAccuracyMeters: Float? = null
+    private var latestFixLocation: GnssFixLocation? = null
+    private var latestTtffSeconds: Float? = null
     private var hasLocationFix = false
 
     private val gnssCallback = object : GnssStatus.Callback() {
@@ -51,13 +55,25 @@ class GnssRepository(private val context: Context) {
 
         override fun onFirstFix(ttffMillis: Int) {
             hasLocationFix = true
-            _snapshot.update { it.copy(hasFix = true) }
+            latestTtffSeconds = if (ttffMillis > 0) ttffMillis / 1000f else null
+            _snapshot.update {
+                it.copy(
+                    hasFix = true,
+                    ttffSeconds = latestTtffSeconds
+                )
+            }
         }
 
         override fun onSatelliteStatusChanged(status: GnssStatus) {
-            val parsed = ArrayList<SatelliteInfo>(status.satelliteCount)
-            for (i in 0 until status.satelliteCount) {
+            val count = status.satelliteCount
+            val parsed = ArrayList<SatelliteInfo>(count)
+            // Disambiguate multi-signal entries that share (constellation, svid, bandLabel)
+            // so LazyColumn keys NEVER collide even with 60+ dual-frequency GNSS signals.
+            val seenKeyCounts = HashMap<String, Int>(count)
+
+            for (i in 0 until count) {
                 val constellation = GnssDecoder.mapConstellation(status.getConstellationType(i))
+                val svid = status.getSvid(i)
                 val freqHz = if (status.hasCarrierFrequencyHz(i)) {
                     status.getCarrierFrequencyHz(i)
                 } else {
@@ -68,9 +84,13 @@ class GnssRepository(private val context: Context) {
                     GnssDecoder.decodeCarrierBand(constellation, freqHz)
                 } else null
 
+                val baseKey = "${constellation.ordinal}_${svid}_${bandLabel.orEmpty()}"
+                val occurrence = seenKeyCounts[baseKey] ?: 0
+                seenKeyCounts[baseKey] = occurrence + 1
+
                 parsed.add(
                     SatelliteInfo(
-                        svid = status.getSvid(i),
+                        svid = svid,
                         constellation = constellation,
                         cn0DbHz = status.getCn0DbHz(i),
                         elevationDegrees = status.getElevationDegrees(i).coerceIn(0f, 90f),
@@ -79,7 +99,8 @@ class GnssRepository(private val context: Context) {
                         hasEphemeris = status.hasEphemerisData(i),
                         hasAlmanac = status.hasAlmanacData(i),
                         carrierFrequencyMHz = freqMHz,
-                        carrierBandLabel = bandLabel
+                        carrierBandLabel = bandLabel,
+                        instanceIndex = occurrence
                     )
                 )
             }
@@ -90,6 +111,7 @@ class GnssRepository(private val context: Context) {
                     .thenByDescending { it.cn0DbHz }
                     .thenBy { it.constellation.ordinal }
                     .thenBy { it.svid }
+                    .thenBy { it.instanceIndex }
             )
 
             _snapshot.value = SatelliteSnapshot(
@@ -97,6 +119,8 @@ class GnssRepository(private val context: Context) {
                 isGnssEnabled = isGpsProviderEnabled(),
                 hasFix = hasLocationFix || parsed.any { it.usedInFix },
                 fixAccuracyMeters = latestAccuracyMeters,
+                fixLocation = latestFixLocation,
+                ttffSeconds = latestTtffSeconds,
                 lastUpdatedMillis = System.currentTimeMillis()
             )
         }
@@ -106,10 +130,18 @@ class GnssRepository(private val context: Context) {
         override fun onLocationChanged(location: Location) {
             hasLocationFix = true
             latestAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+            latestFixLocation = GnssFixLocation(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                altitudeMeters = if (location.hasAltitude()) location.altitude else null,
+                speedMetersPerSec = if (location.hasSpeed()) location.speed else null,
+                accuracyMeters = latestAccuracyMeters
+            )
             _snapshot.update {
                 it.copy(
                     hasFix = true,
-                    fixAccuracyMeters = latestAccuracyMeters
+                    fixAccuracyMeters = latestAccuracyMeters,
+                    fixLocation = latestFixLocation
                 )
             }
         }

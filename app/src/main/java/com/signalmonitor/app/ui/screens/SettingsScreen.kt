@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onMonetChange: (Boolean) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onRefreshIntervalChange: (Int) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onDemoModeChange: (Boolean) -> Unit,
     onNavigateBack: () -> Unit
 ) {
@@ -379,6 +381,23 @@ fun SettingsScreen(
                                 )
 
                                 SettingSwitchRow(
+                                    icon = Icons.Rounded.BrightnessHigh,
+                                    title = strings.keepScreenOnTitle,
+                                    subtitle = if (settings.keepScreenOn) {
+                                        strings.keepScreenOnSubOn
+                                    } else {
+                                        strings.keepScreenOnSubOff
+                                    },
+                                    checked = settings.keepScreenOn,
+                                    onCheckedChange = onKeepScreenOnChange
+                                )
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+
+                                SettingSwitchRow(
                                     icon = Icons.Rounded.Science,
                                     title = strings.demoModeTitle,
                                     subtitle = strings.demoModeSub,
@@ -422,7 +441,7 @@ fun SettingsScreen(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "SkyCell v1.5.0 · Material Design 3",
+                                        text = "SkyCell v1.6.0 · Material Design 3",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

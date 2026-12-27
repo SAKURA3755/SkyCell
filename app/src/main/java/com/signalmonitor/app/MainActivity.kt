@@ -1,7 +1,11 @@
 package com.signalmonitor.app
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,6 +45,7 @@ import com.signalmonitor.app.ui.i18n.resolveAppStrings
 import com.signalmonitor.app.ui.screens.HomeScreen
 import com.signalmonitor.app.ui.screens.SettingsScreen
 import com.signalmonitor.app.ui.theme.SignalMonitorTheme
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +57,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 private fun SignalMonitorApp(
     viewModel: SignalViewModel = viewModel()
@@ -58,6 +71,8 @@ private fun SignalMonitorApp(
     val hasPermissions by viewModel.hasPermissionsFlow.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val configuration = LocalConfiguration.current
+    val view = LocalView.current
 
     val isSystemDark = isSystemInDarkTheme()
     val effectiveDarkTheme = when (settings.themeMode) {
@@ -65,8 +80,25 @@ private fun SignalMonitorApp(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    val appStrings = remember(settings.language) {
-        resolveAppStrings(settings.language)
+    val systemLocale = if (configuration.locales.isEmpty) {
+        Locale.getDefault()
+    } else {
+        configuration.locales[0] ?: Locale.getDefault()
+    }
+    val appStrings = remember(settings.language, systemLocale) {
+        resolveAppStrings(settings.language, systemLocale)
+    }
+
+    DisposableEffect(view, settings.keepScreenOn) {
+        val window = view.context.findActivity()?.window
+        if (settings.keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -159,6 +191,7 @@ private fun SignalMonitorApp(
                             onMonetChange = viewModel::setMonetEnabled,
                             onLanguageChange = viewModel::setLanguage,
                             onRefreshIntervalChange = viewModel::setRefreshIntervalSeconds,
+                            onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onDemoModeChange = viewModel::setDemoMode,
                             onNavigateBack = { navController.popBackStack() }
                         )

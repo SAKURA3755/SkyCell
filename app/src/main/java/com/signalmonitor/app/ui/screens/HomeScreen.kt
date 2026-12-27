@@ -1,5 +1,8 @@
 package com.signalmonitor.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -81,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -212,11 +216,12 @@ fun HomeScreen(
                     IconButton(
                         onClick = {
                             val (report, toast) = when (pagerState.currentPage) {
-                                0 -> BandDecoder.buildRfReport(viewModel.sim1Flow.value) to strings.copiedSimReport(1)
-                                1 -> BandDecoder.buildRfReport(viewModel.sim2Flow.value) to strings.copiedSimReport(2)
+                                0 -> BandDecoder.buildRfReport(viewModel.sim1Flow.value, strings) to strings.copiedSimReport(1)
+                                1 -> BandDecoder.buildRfReport(viewModel.sim2Flow.value, strings) to strings.copiedSimReport(2)
                                 else -> GnssDecoder.buildSatelliteReport(
                                     viewModel.satelliteFlow.value,
-                                    viewModel.azimuthFlow.value
+                                    viewModel.azimuthFlow.value,
+                                    strings
                                 ) to strings.copiedSatReport
                             }
                             clipboardManager.setText(AnnotatedString(report))
@@ -336,8 +341,16 @@ fun HomeScreen(
                             else -> SatelliteTelemetryPage(
                                 satelliteFlow = viewModel.satelliteFlow,
                                 azimuthFlow = viewModel.azimuthFlow,
+                                compassAccuracyFlow = viewModel.compassAccuracyFlow,
+                                isTrueNorthFlow = viewModel.isTrueNorthFlow,
                                 hasCompassSensor = viewModel.hasCompassSensor,
                                 isDemoMode = settings.isDemoMode,
+                                onCopyCoords = { coords ->
+                                    clipboardManager.setText(AnnotatedString(coords))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(strings.copiedCoordsToast)
+                                    }
+                                },
                                 onEnableDemoMode = { viewModel.setDemoMode(true) },
                                 onScrolledChanged = { scrolled -> page2Scrolled = scrolled }
                             )
@@ -509,6 +522,7 @@ private fun PermissionRequiredCard(
     onEnableDemoMode: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -571,6 +585,20 @@ private fun PermissionRequiredCard(
                 ) {
                     Text(strings.btnViewDemo)
                 }
+            }
+            TextButton(
+                onClick = {
+                    try {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(strings.btnOpenAppSettings)
             }
         }
     }

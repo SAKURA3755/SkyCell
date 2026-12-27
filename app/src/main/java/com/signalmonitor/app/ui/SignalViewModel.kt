@@ -8,7 +8,9 @@ import com.signalmonitor.app.data.GnssRepository
 import com.signalmonitor.app.data.SettingsRepository
 import com.signalmonitor.app.data.TelephonySignalRepository
 import com.signalmonitor.app.gnss.DemoSatelliteProvider
+import com.signalmonitor.app.model.AppLanguage
 import com.signalmonitor.app.model.AppSettings
+import com.signalmonitor.app.model.CompassAccuracy
 import com.signalmonitor.app.model.SatelliteSnapshot
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
@@ -25,10 +27,11 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /**
- * Performance-isolated ViewModel exposing fine-grained StateFlows:
- * - [azimuthFlow] (high-frequency compass sensor) is completely decoupled from SIM / Satellite / Settings UI,
- *   and the compass sensor only runs when the user is actively viewing the Satellite tab.
- * - Each tab collects only the StateFlow it needs, eliminating full-screen 60Hz recompositions.
+ * Performance-isolated & battery-safe ViewModel:
+ * - Stops BOTH hardware sensors AND cellular polling immediately on backgrounding.
+ * - Only restarts polling when refreshIntervalSeconds or isDemoMode actually changes
+ *   (toggling theme/Monet/language never disturbs modem or GNSS streams).
+ * - Feeds live GNSS fix location into CompassRepository for True North magnetic declination.
  */
 class SignalViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -41,6 +44,8 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
 
     val settingsFlow: StateFlow<AppSettings> = settingsRepository.settings
     val azimuthFlow: StateFlow<Float> = compassRepository.azimuthDegrees
+    val compassAccuracyFlow: StateFlow<CompassAccuracy> = compassRepository.accuracy
+    val isTrueNorthFlow: StateFlow<Boolean> = compassRepository.isTrueNorth
     val hasCompassSensor: Boolean = compassRepository.hasCompassSensor
 
     private val _selectedTab = MutableStateFlow(0)
@@ -66,20 +71,32 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
 
     private var pollingJob: Job? = null
     private var isForegrounded = false
+    private var lastAppliedInterval = settingsRepository.settings.value.refreshIntervalSeconds
+    private var lastAppliedDemoMode = settingsRepository.settings.value.isDemoMode
 
     init {
         viewModelScope.launch {
-            settingsRepository.settings.collect {
-                syncHardwareSensors()
-                restartPolling()
+            settingsRepository.settings.collect { newSettings ->
+                val pollingConfigChanged =
+                    newSettings.refreshIntervalSeconds != lastAppliedInterval ||
+                        newSettings.isDemoMode != lastAppliedDemoMode
+                if (pollingConfigChanged) {
+                    lastAppliedInterval = newSettings.refreshIntervalSeconds
+                    lastAppliedDemoMode = newSettings.isDemoMode
+                    syncHardwareSensors()
+                    if (isForegrounded) {
+                        restartPolling()
+                    }
+                }
             }
         }
 
-        // Real-time hardware GNSS stream (runs on background thread; only updates satelliteFlow)
+        // Real-time hardware GNSS stream -> also feeds True North declination to compass
         viewModelScope.launch {
             gnssRepository.snapshot.collect { snap ->
                 if (!settingsFlow.value.isDemoMode && !_isPaused.value) {
                     _satelliteSnapshot.value = snap
+                    snap.fixLocation?.let { compassRepository.updateLocation(it) }
                 }
             }
         }
@@ -87,6 +104,7 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        stopPolling()
         gnssRepository.stop()
         compassRepository.stop()
         signalRepository.release()
@@ -94,11 +112,15 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onForeground() {
         isForegrounded = true
+        // Re-check permissions & GPS state when returning from System Settings
+        _hasPermissions.value = signalRepository.hasRequiredPermissions()
         syncHardwareSensors()
+        restartPolling()
     }
 
     fun onBackground() {
         isForegrounded = false
+        stopPolling()
         gnssRepository.stop()
         compassRepository.stop()
     }
@@ -131,8 +153,9 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setDarkMode(enabled: Boolean) = settingsRepository.setDarkMode(enabled)
     fun setMonetEnabled(enabled: Boolean) = settingsRepository.setMonetEnabled(enabled)
-    fun setLanguage(language: com.signalmonitor.app.model.AppLanguage) = settingsRepository.setLanguage(language)
+    fun setLanguage(language: AppLanguage) = settingsRepository.setLanguage(language)
     fun setRefreshIntervalSeconds(seconds: Int) = settingsRepository.setRefreshIntervalSeconds(seconds)
+    fun setKeepScreenOn(enabled: Boolean) = settingsRepository.setKeepScreenOn(enabled)
     fun setDemoMode(enabled: Boolean) = settingsRepository.setDemoMode(enabled)
 
     fun refreshNow() {
@@ -148,7 +171,6 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // Only run the high-frequency compass sensor when viewing the Satellite tab (tab 2)
         if (_selectedTab.value == 2) {
             compassRepository.start()
         } else {
@@ -163,10 +185,16 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun restartPolling() {
+    private fun stopPolling() {
         pollingJob?.cancel()
+        pollingJob = null
+    }
+
+    private fun restartPolling() {
+        stopPolling()
+        if (!isForegrounded) return
         pollingJob = viewModelScope.launch {
-            while (isActive) {
+            while (isActive && isForegrounded) {
                 if (!_isPaused.value) {
                     fetchOnce(force = false)
                 }
@@ -196,6 +224,7 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
                 _sim2.value = s2
                 _trafficSpeed.value = speed
                 _satelliteSnapshot.value = sat
+                sat.fixLocation?.let { compassRepository.updateLocation(it) }
             } else if (hasPerms) {
                 val (s1, s2) = signalRepository.readDualSimSnapshots()
                 val speed = signalRepository.readMobileTrafficSpeed()

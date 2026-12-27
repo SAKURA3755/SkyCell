@@ -4,6 +4,8 @@ import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.RadioGeneration
 import com.signalmonitor.app.model.SignalQuality
 import com.signalmonitor.app.model.SimSignalSnapshot
+import com.signalmonitor.app.ui.i18n.StringsEn
+import com.signalmonitor.app.ui.i18n.StringsJa
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -33,6 +35,24 @@ class BandDecoderTest {
         assertEquals("B41", band.bandName)
         assertEquals("TDD", band.duplexMode)
         assertEquals(2624.6, band.frequencyMHz!!, 0.01)
+    }
+
+    @Test
+    fun decodeGlobalLteAndNrBands() {
+        val b48 = BandDecoder.decodeLteBand(earfcn = 55990)
+        assertNotNull(b48)
+        assertEquals("B48", b48!!.bandName)
+        assertEquals("TDD", b48.duplexMode)
+
+        // Reported band 48 overrides overlapping n78 range
+        val n48 = BandDecoder.decodeNrBand(nrArfcn = 640000, reportedBands = listOf(48))
+        assertNotNull(n48)
+        assertEquals("n48", n48!!.bandName)
+
+        // Without reported band, 3600 MHz defaults to global n78
+        val n78Fallback = BandDecoder.decodeNrBand(nrArfcn = 640000)
+        assertNotNull(n78Fallback)
+        assertEquals("n78", n78Fallback!!.bandName)
     }
 
     @Test
@@ -93,6 +113,8 @@ class BandDecoderTest {
         assertEquals("中国移动", BandDecoder.lookupOperatorName("460-00"))
         assertEquals("中国电信", BandDecoder.lookupOperatorName("460-11"))
         assertEquals("NTT docomo", BandDecoder.lookupOperatorName("440-10"))
+        assertEquals("中華電信", BandDecoder.lookupOperatorName("466-92"))
+        assertEquals("T-Mobile", BandDecoder.lookupOperatorName("310-260"))
         assertEquals("512 B/s", BandDecoder.formatSpeed(512))
         assertEquals("2.0 KB/s", BandDecoder.formatSpeed(2048))
         assertEquals("1.50 MB/s", BandDecoder.formatSpeed(1572864))
@@ -101,7 +123,7 @@ class BandDecoderTest {
     }
 
     @Test
-    fun rfReportIncludesBandAndTaDistance() {
+    fun rfReportIncludesBandTaDistanceAndLocalization() {
         val lte = LteCellParams(
             band = BandDecoder.decodeLteBand(1850),
             earfcn = 1850,
@@ -121,10 +143,19 @@ class BandDecoderTest {
             quality = SignalQuality.GOOD,
             lteParams = lte
         )
-        val report = BandDecoder.buildRfReport(sim)
-        assertTrue(report.contains("卡 1"))
-        assertTrue(report.contains("B3"))
-        assertTrue(report.contains("1850"))
-        assertTrue(report.contains("≈ 312 m"))
+        val reportZh = BandDecoder.buildRfReport(sim)
+        assertTrue(reportZh.contains("卡 1"))
+        assertTrue(reportZh.contains("B3"))
+        assertTrue(reportZh.contains("1850"))
+        assertTrue(reportZh.contains("≈ 312 m"))
+
+        val reportEn = BandDecoder.buildRfReport(sim, StringsEn)
+        assertTrue(reportEn.contains("SIM 1"))
+        assertTrue(reportEn.contains("Good"))
+        assertTrue(reportEn.contains("4G LTE Band"))
+
+        val reportJa = BandDecoder.buildRfReport(sim, StringsJa)
+        assertTrue(reportJa.contains("SIM 1"))
+        assertTrue(reportJa.contains("良好"))
     }
 }

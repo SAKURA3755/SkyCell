@@ -1,9 +1,13 @@
 package com.signalmonitor.app.gnss
 
+import com.signalmonitor.app.model.GnssFixLocation
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SatelliteInfo
 import com.signalmonitor.app.model.SatelliteSnapshot
+import com.signalmonitor.app.ui.i18n.StringsEn
+import com.signalmonitor.app.ui.i18n.StringsJa
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,6 +47,31 @@ class GnssDecoderTest {
     }
 
     @Test
+    fun formatCoordinatesHandlesHemispheres() {
+        val tokyo = GnssFixLocation(latitude = 35.681236, longitude = 139.767125)
+        assertEquals("35.681236° N, 139.767125° E", GnssDecoder.formatCoordinates(tokyo))
+
+        val sydney = GnssFixLocation(latitude = -33.868820, longitude = -151.209290)
+        assertEquals("33.868820° S, 151.209290° W", GnssDecoder.formatCoordinates(sydney))
+    }
+
+    @Test
+    fun duplicateMultiFrequencySatellitesHaveUniqueKeys() {
+        val satA = SatelliteInfo(
+            svid = 19,
+            constellation = SatelliteConstellation.BEIDOU,
+            cn0DbHz = 41.2f,
+            elevationDegrees = 62f,
+            azimuthDegrees = 140f,
+            usedInFix = true,
+            carrierBandLabel = "B1C",
+            instanceIndex = 0
+        )
+        val satB = satA.copy(instanceIndex = 1)
+        assertNotEquals(satA.uniqueKey, satB.uniqueKey)
+    }
+
+    @Test
     fun constellationGroupingAndReportIncludesFlags() {
         val snap = SatelliteSnapshot(
             satellites = listOf(
@@ -51,7 +80,8 @@ class GnssDecoderTest {
                 SatelliteInfo(3, SatelliteConstellation.GPS, 35f, 60f, 0f, true),
                 SatelliteInfo(193, SatelliteConstellation.QZSS, 38f, 80f, 175f, false)
             ),
-            hasFix = true
+            hasFix = true,
+            fixLocation = GnssFixLocation(35.681236, 139.767125, altitudeMeters = 42.5, speedMetersPerSec = 1.0f)
         )
         assertEquals(4, snap.totalCount)
         assertEquals(3, snap.usedInFixCount)
@@ -60,10 +90,19 @@ class GnssDecoderTest {
         assertEquals(SatelliteConstellation.BEIDOU, groups.first().constellation)
         assertEquals("🇨🇳 中国 · 北斗", groups.first().constellation.fullTitle)
 
-        val report = GnssDecoder.buildSatelliteReport(snap, 92f)
-        assertTrue(report.contains("🇨🇳 中国 · 北斗"))
-        assertTrue(report.contains("🇺🇸 美国 · GPS"))
-        assertTrue(report.contains("🇯🇵 日本 · 准天顶"))
-        assertTrue(report.contains("92° 东"))
+        val reportZh = GnssDecoder.buildSatelliteReport(snap, 92f)
+        assertTrue(reportZh.contains("🇨🇳 中国 · 北斗"))
+        assertTrue(reportZh.contains("🇺🇸 美国 · GPS"))
+        assertTrue(reportZh.contains("🇯🇵 日本 · 准天顶"))
+        assertTrue(reportZh.contains("092° 东"))
+        assertTrue(reportZh.contains("35.681236° N, 139.767125° E"))
+
+        val reportEn = GnssDecoder.buildSatelliteReport(snap, 92f, StringsEn)
+        assertTrue(reportEn.contains("China · BeiDou"))
+        assertTrue(reportEn.contains("092° E"))
+
+        val reportJa = GnssDecoder.buildSatelliteReport(snap, 92f, StringsJa)
+        assertTrue(reportJa.contains("日本 · みちびき"))
+        assertTrue(reportJa.contains("092° 東"))
     }
 }

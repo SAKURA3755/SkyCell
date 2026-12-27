@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Persists user theme (Follow System / Light / Dark, Monet Dynamic Color),
- * language, and refresh preferences.
+ * language, keep-screen-on, and refresh preferences.
  */
 class SettingsRepository(context: Context) {
 
@@ -30,6 +30,7 @@ class SettingsRepository(context: Context) {
             isMonetEnabled = prefs.getBoolean(KEY_MONET_ENABLED, true),
             language = AppLanguage.fromKey(prefs.getString(KEY_LANGUAGE, null)),
             refreshIntervalSeconds = prefs.getInt(KEY_REFRESH_INTERVAL, 2),
+            keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false),
             isDemoMode = prefs.getBoolean(KEY_DEMO_MODE, false)
         )
     )
@@ -69,6 +70,11 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(refreshIntervalSeconds = clamped)
     }
 
+    fun setKeepScreenOn(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+        _settings.value = _settings.value.copy(keepScreenOn = enabled)
+    }
+
     fun setDemoMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEMO_MODE, enabled).apply()
         _settings.value = _settings.value.copy(isDemoMode = enabled)
@@ -81,6 +87,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_MONET_ENABLED = "monet_enabled"
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_REFRESH_INTERVAL = "refresh_interval_seconds"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_DEMO_MODE = "demo_mode"
     }
 }
