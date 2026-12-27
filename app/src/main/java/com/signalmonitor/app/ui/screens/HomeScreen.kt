@@ -98,6 +98,7 @@ import com.signalmonitor.app.model.RadioGeneration
 import com.signalmonitor.app.model.SatelliteSnapshot
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
+import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.telephony.BandDecoder
 import com.signalmonitor.app.ui.SignalViewModel
 import com.signalmonitor.app.ui.components.HyperOsScrollContainer
@@ -110,6 +111,7 @@ import com.signalmonitor.app.ui.components.hyperOsVerticalOverscroll
 import com.signalmonitor.app.ui.components.qualityColor
 import com.signalmonitor.app.ui.components.rememberHyperOsOverscrollState
 import com.signalmonitor.app.ui.i18n.LocalAppStrings
+import com.signalmonitor.app.wifi.WifiDecoder
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -139,10 +141,11 @@ fun HomeScreen(
     var page0Scrolled by remember { mutableStateOf(false) }
     var page1Scrolled by remember { mutableStateOf(false) }
     var page2Scrolled by remember { mutableStateOf(false) }
+    var page3Scrolled by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(
-        initialPage = viewModel.selectedTabFlow.value.coerceIn(0, 2),
-        pageCount = { 3 }
+        initialPage = viewModel.selectedTabFlow.value.coerceIn(0, 3),
+        pageCount = { 4 }
     )
 
     LaunchedEffect(pagerState) {
@@ -156,7 +159,8 @@ fun HomeScreen(
     val isActivePageScrolled = when (pagerState.currentPage) {
         0 -> page0Scrolled
         1 -> page1Scrolled
-        else -> page2Scrolled
+        2 -> page2Scrolled
+        else -> page3Scrolled
     }
 
     val headerContainerColor by animateColorAsState(
@@ -218,6 +222,7 @@ fun HomeScreen(
                             val (report, toast) = when (pagerState.currentPage) {
                                 0 -> BandDecoder.buildRfReport(viewModel.sim1Flow.value, strings) to strings.copiedSimReport(1)
                                 1 -> BandDecoder.buildRfReport(viewModel.sim2Flow.value, strings) to strings.copiedSimReport(2)
+                                2 -> WifiDecoder.buildWifiReport(viewModel.wifiFlow.value, strings) to strings.copiedWifiReport
                                 else -> GnssDecoder.buildSatelliteReport(
                                     viewModel.satelliteFlow.value,
                                     viewModel.azimuthFlow.value,
@@ -280,10 +285,11 @@ fun HomeScreen(
             ) {
                 LiveSimSwitcherBar(
                     pagerProgressProvider = {
-                        (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+                        (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
                     },
                     sim1Flow = viewModel.sim1Flow,
                     sim2Flow = viewModel.sim2Flow,
+                    wifiFlow = viewModel.wifiFlow,
                     satelliteFlow = viewModel.satelliteFlow,
                     onSelectTab = { targetTab ->
                         coroutineScope.launch {
@@ -318,7 +324,7 @@ fun HomeScreen(
                 HyperOsScrollContainer {
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 2,
+                        beyondViewportPageCount = 3,
                         modifier = Modifier.fillMaxSize()
                     ) { pageIndex ->
                         when (pageIndex) {
@@ -338,6 +344,19 @@ fun HomeScreen(
                                 onOpenGlossary = { showGlossarySheet = true },
                                 onScrolledChanged = { scrolled -> page1Scrolled = scrolled }
                             )
+                            2 -> WifiTelemetryPage(
+                                wifiFlow = viewModel.wifiFlow,
+                                isDemoMode = settings.isDemoMode,
+                                onTriggerScan = viewModel::triggerWifiScan,
+                                onCopyApDetail = { text ->
+                                    clipboardManager.setText(AnnotatedString(text))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(strings.copiedWifiApToast)
+                                    }
+                                },
+                                onEnableDemoMode = { viewModel.setDemoMode(true) },
+                                onScrolledChanged = { scrolled -> page2Scrolled = scrolled }
+                            )
                             else -> SatelliteTelemetryPage(
                                 satelliteFlow = viewModel.satelliteFlow,
                                 azimuthFlow = viewModel.azimuthFlow,
@@ -352,7 +371,7 @@ fun HomeScreen(
                                     }
                                 },
                                 onEnableDemoMode = { viewModel.setDemoMode(true) },
-                                onScrolledChanged = { scrolled -> page2Scrolled = scrolled }
+                                onScrolledChanged = { scrolled -> page3Scrolled = scrolled }
                             )
                         }
                     }
@@ -371,18 +390,21 @@ private fun LiveSimSwitcherBar(
     pagerProgressProvider: () -> Float,
     sim1Flow: StateFlow<SimSignalSnapshot>,
     sim2Flow: StateFlow<SimSignalSnapshot>,
+    wifiFlow: StateFlow<WifiScanSnapshot>,
     satelliteFlow: StateFlow<SatelliteSnapshot>,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sim1 by sim1Flow.collectAsStateWithLifecycle()
     val sim2 by sim2Flow.collectAsStateWithLifecycle()
+    val wifi by wifiFlow.collectAsStateWithLifecycle()
     val sat by satelliteFlow.collectAsStateWithLifecycle()
 
     SimSwitcher(
         pagerProgress = pagerProgressProvider(),
         sim1 = sim1,
         sim2 = sim2,
+        wifiSnapshot = wifi,
         satelliteSnapshot = sat,
         onSelectTab = onSelectTab,
         modifier = modifier

@@ -1,12 +1,14 @@
 package com.signalmonitor.app.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.signalmonitor.app.data.CompassRepository
 import com.signalmonitor.app.data.GnssRepository
 import com.signalmonitor.app.data.SettingsRepository
 import com.signalmonitor.app.data.TelephonySignalRepository
+import com.signalmonitor.app.data.WifiScannerRepository
 import com.signalmonitor.app.gnss.DemoSatelliteProvider
 import com.signalmonitor.app.model.AppLanguage
 import com.signalmonitor.app.model.AppSettings
@@ -14,7 +16,9 @@ import com.signalmonitor.app.model.CompassAccuracy
 import com.signalmonitor.app.model.SatelliteSnapshot
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
+import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.telephony.DemoSignalProvider
+import com.signalmonitor.app.wifi.DemoWifiProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,19 +31,21 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /**
- * Performance-isolated & battery-safe ViewModel:
- * - Stops BOTH hardware sensors AND cellular polling immediately on backgrounding.
- * - Only restarts polling when refreshIntervalSeconds or isDemoMode actually changes
- *   (toggling theme/Monet/language never disturbs modem or GNSS streams).
- * - Feeds live GNSS fix location into CompassRepository for True North magnetic declination.
+ * Performance-isolated & battery-safe ViewModel across 4 tabs:
+ *   0 = SIM 1, 1 = SIM 2, 2 = Wi-Fi Scanner, 3 = GNSS Satellites.
+ * - Stops hardware sensors, Wi-Fi callbacks, and cellular polling immediately on backgrounding.
+ * - Auto-triggers active Wi-Fi scans conservatively (every ~15s while on the Wi-Fi tab) to respect
+ *   Android's scan throttling budget, plus immediate scan on manual refresh.
  */
 class SignalViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SettingsRepository(application)
     private val signalRepository = TelephonySignalRepository(application)
+    private val wifiScannerRepository = WifiScannerRepository(application)
     private val gnssRepository = GnssRepository(application)
     private val compassRepository = CompassRepository(application)
     private val demoSignalProvider = DemoSignalProvider()
+    private val demoWifiProvider = DemoWifiProvider()
     private val demoSatelliteProvider = DemoSatelliteProvider()
 
     val settingsFlow: StateFlow<AppSettings> = settingsRepository.settings
@@ -66,11 +72,17 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
     private val _trafficSpeed = MutableStateFlow(TrafficSpeed())
     val trafficSpeedFlow: StateFlow<TrafficSpeed> = _trafficSpeed.asStateFlow()
 
+    private val _wifiSnapshot = MutableStateFlow(
+        WifiScanSnapshot(isWifiEnabled = wifiScannerRepository.isWifiEnabled())
+    )
+    val wifiFlow: StateFlow<WifiScanSnapshot> = _wifiSnapshot.asStateFlow()
+
     private val _satelliteSnapshot = MutableStateFlow(SatelliteSnapshot())
     val satelliteFlow: StateFlow<SatelliteSnapshot> = _satelliteSnapshot.asStateFlow()
 
     private var pollingJob: Job? = null
     private var isForegrounded = false
+    private var lastWifiActiveScanElapsedMs = 0L
     private var lastAppliedInterval = settingsRepository.settings.value.refreshIntervalSeconds
     private var lastAppliedDemoMode = settingsRepository.settings.value.isDemoMode
 
@@ -100,6 +112,15 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+
+        // Real-time Wi-Fi scan & connection callbacks
+        viewModelScope.launch {
+            wifiScannerRepository.snapshot.collect { snap ->
+                if (!settingsFlow.value.isDemoMode && !_isPaused.value) {
+                    _wifiSnapshot.value = snap
+                }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -107,12 +128,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         stopPolling()
         gnssRepository.stop()
         compassRepository.stop()
+        wifiScannerRepository.release()
         signalRepository.release()
     }
 
     fun onForeground() {
         isForegrounded = true
-        // Re-check permissions & GPS state when returning from System Settings
         _hasPermissions.value = signalRepository.hasRequiredPermissions()
         syncHardwareSensors()
         restartPolling()
@@ -123,13 +144,17 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         stopPolling()
         gnssRepository.stop()
         compassRepository.stop()
+        wifiScannerRepository.stop()
     }
 
     fun selectTab(tabIndex: Int) {
-        val clamped = tabIndex.coerceIn(0, 2)
+        val clamped = tabIndex.coerceIn(0, 3)
         if (_selectedTab.value != clamped) {
             _selectedTab.value = clamped
             syncHardwareSensors()
+            if (clamped == TAB_WIFI && !settingsFlow.value.isDemoMode && !_isPaused.value) {
+                maybeTriggerAutoWifiScan(minGapMs = 15_000L)
+            }
         }
     }
 
@@ -161,6 +186,30 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshNow() {
         viewModelScope.launch {
             fetchOnce(force = true)
+            if (_selectedTab.value == TAB_WIFI && !settingsFlow.value.isDemoMode) {
+                triggerWifiScan()
+            }
+        }
+    }
+
+    fun triggerWifiScan() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (settingsFlow.value.isDemoMode) {
+                _wifiSnapshot.value = demoWifiProvider.nextSnapshot()
+            } else {
+                lastWifiActiveScanElapsedMs = SystemClock.elapsedRealtime()
+                wifiScannerRepository.triggerScan()
+            }
+        }
+    }
+
+    private fun maybeTriggerAutoWifiScan(minGapMs: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWifiActiveScanElapsedMs >= minGapMs) {
+            lastWifiActiveScanElapsedMs = now
+            viewModelScope.launch(Dispatchers.IO) {
+                wifiScannerRepository.triggerScan()
+            }
         }
     }
 
@@ -168,10 +217,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         if (!isForegrounded) {
             gnssRepository.stop()
             compassRepository.stop()
+            wifiScannerRepository.stop()
             return
         }
 
-        if (_selectedTab.value == 2) {
+        // Compass only runs on the GNSS Satellite Sky Plot tab (tab 3)
+        if (_selectedTab.value == TAB_SATELLITE) {
             compassRepository.start()
         } else {
             compassRepository.stop()
@@ -182,6 +233,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
             gnssRepository.start()
         } else {
             gnssRepository.stop()
+        }
+
+        if (!demo && !_isPaused.value && wifiScannerRepository.hasScanPermission()) {
+            wifiScannerRepository.start()
+        } else {
+            wifiScannerRepository.stop()
         }
     }
 
@@ -219,10 +276,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
                     downloadBytesPerSec = Random.nextLong(180_000L, 4_600_000L),
                     uploadBytesPerSec = Random.nextLong(24_000L, 420_000L)
                 )
+                val wifi = demoWifiProvider.nextSnapshot()
                 val sat = demoSatelliteProvider.nextSnapshot()
                 _sim1.value = s1
                 _sim2.value = s2
                 _trafficSpeed.value = speed
+                _wifiSnapshot.value = wifi
                 _satelliteSnapshot.value = sat
                 sat.fixLocation?.let { compassRepository.updateLocation(it) }
             } else if (hasPerms) {
@@ -231,14 +290,32 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
                 _sim1.value = s1
                 _sim2.value = s2
                 _trafficSpeed.value = speed
+
+                // Refresh live connected Wi-Fi RSSI & cached scan results; actively scan every ~15s on Wi-Fi tab
+                wifiScannerRepository.refreshCachedSnapshot()
+                if (_selectedTab.value == TAB_WIFI) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastWifiActiveScanElapsedMs >= 15_000L) {
+                        lastWifiActiveScanElapsedMs = now
+                        wifiScannerRepository.triggerScan()
+                    }
+                }
             } else {
                 _sim1.value = SimSignalSnapshot(slotIndex = 0)
                 _sim2.value = SimSignalSnapshot(slotIndex = 1)
                 _trafficSpeed.value = TrafficSpeed()
+                _wifiSnapshot.value = WifiScanSnapshot(isWifiEnabled = wifiScannerRepository.isWifiEnabled())
                 _satelliteSnapshot.value = SatelliteSnapshot(
                     isGnssEnabled = gnssRepository.isGpsProviderEnabled()
                 )
             }
         }
+    }
+
+    companion object {
+        const val TAB_SIM1 = 0
+        const val TAB_SIM2 = 1
+        const val TAB_WIFI = 2
+        const val TAB_SATELLITE = 3
     }
 }

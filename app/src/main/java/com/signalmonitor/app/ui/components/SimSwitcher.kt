@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,12 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.signalmonitor.app.model.SatelliteSnapshot
 import com.signalmonitor.app.model.SimSignalSnapshot
+import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.ui.i18n.AppStrings
 import com.signalmonitor.app.ui.i18n.LocalAppStrings
 import com.signalmonitor.app.ui.theme.SignalExcellentColor
 import com.signalmonitor.app.ui.theme.SignalFairColor
+import com.signalmonitor.app.wifi.WifiDecoder
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -55,20 +59,34 @@ private data class SwitcherTabItem(
 )
 
 /**
- * Material Design 3 3-tab sliding-pill switcher: SIM 1 · SIM 2 · Satellites.
- * Fully localized via [LocalAppStrings].
+ * Material Design 3 4-tab sliding-pill switcher: SIM 1 · SIM 2 · Wi-Fi · Satellites.
+ * Fully localized via [LocalAppStrings] with compact typography for narrow phones.
  */
 @Composable
 fun SimSwitcher(
     pagerProgress: Float,
     sim1: SimSignalSnapshot,
     sim2: SimSignalSnapshot,
+    wifiSnapshot: WifiScanSnapshot,
     satelliteSnapshot: SatelliteSnapshot,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val outlineDim = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+
+    val wifiSubtitle = when {
+        !wifiSnapshot.isWifiEnabled -> strings.wifiOffShort
+        wifiSnapshot.connectedWifi != null -> "${wifiSnapshot.connectedWifi.rssiDbm}dBm · ${wifiSnapshot.totalCount}"
+        wifiSnapshot.totalCount > 0 -> strings.wifiCountShort(wifiSnapshot.totalCount)
+        else -> strings.searchingLabel
+    }
+    val wifiDotColor = when {
+        !wifiSnapshot.isWifiEnabled -> outlineDim
+        wifiSnapshot.connectedWifi != null -> qualityColor(WifiDecoder.classifyRssi(wifiSnapshot.connectedWifi.rssiDbm))
+        wifiSnapshot.totalCount > 0 -> SignalFairColor
+        else -> outlineDim
+    }
 
     val tabs = listOf(
         SwitcherTabItem(
@@ -82,6 +100,12 @@ fun SimSwitcher(
             subtitle = formatSimSubtitle(sim2, strings),
             icon = Icons.Rounded.SimCard,
             statusDotColor = if (sim2.isInserted) qualityColor(sim2.quality) else outlineDim
+        ),
+        SwitcherTabItem(
+            title = strings.wifiTabLabel,
+            subtitle = wifiSubtitle,
+            icon = Icons.Rounded.Wifi,
+            statusDotColor = wifiDotColor
         ),
         SwitcherTabItem(
             title = strings.satelliteTabLabel,
@@ -110,7 +134,7 @@ fun SimSwitcher(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp)
-                .height(60.dp)
+                .height(58.dp)
         ) {
             val tabCount = tabs.size
             val tabWidth = maxWidth / tabCount
@@ -153,17 +177,17 @@ fun SimSwitcher(
                                 interactionSource = interactionSource,
                                 indication = null
                             ) { onSelectTab(index) }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.5.dp)
+                                    .size(6.dp)
                                     .clip(CircleShape)
                                     .background(dotColor)
                             )
@@ -171,11 +195,11 @@ fun SimSwitcher(
                                 imageVector = tab.icon,
                                 contentDescription = null,
                                 tint = contentColor,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = tab.title,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = contentColor,
                                 maxLines = 1,
@@ -185,6 +209,7 @@ fun SimSwitcher(
                         Text(
                             text = tab.subtitle,
                             style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
                                 fontFeatureSettings = "tnum"
                             ),
                             color = contentColor.copy(alpha = 0.85f),
@@ -202,8 +227,8 @@ private fun formatSimSubtitle(sim: SimSignalSnapshot, strings: AppStrings): Stri
     if (!sim.isInserted) return strings.noSimLabel
     val rsrp = sim.primaryRsrpDbm?.let { "${it}dBm" }
     return when {
-        sim.primaryBandShort != null && rsrp != null -> "${sim.primaryBandShort} · $rsrp"
-        rsrp != null -> "${strings.generationLabel(sim.generation)} · $rsrp"
+        sim.primaryBandShort != null && rsrp != null -> "${sim.primaryBandShort}·$rsrp"
+        rsrp != null -> rsrp
         else -> strings.generationLabel(sim.generation)
     }
 }
