@@ -1,6 +1,8 @@
 package com.signalmonitor.app.ui.theme
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -13,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val FallbackLightColorScheme = lightColorScheme(
+private val CleanLightColorScheme = lightColorScheme(
     primary = PrimaryLight,
     onPrimary = OnPrimaryLight,
     primaryContainer = PrimaryContainerLight,
@@ -45,7 +47,7 @@ private val FallbackLightColorScheme = lightColorScheme(
     surfaceContainerHighest = SurfaceContainerHighestLight
 )
 
-private val FallbackDarkColorScheme = darkColorScheme(
+private val CleanDarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
     onPrimary = OnPrimaryDark,
     primaryContainer = PrimaryContainerDark,
@@ -79,6 +81,18 @@ private val FallbackDarkColorScheme = darkColorScheme(
 
 fun isMonetSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * Clean Minimalist Theme:
+ * - Preserves pure neutral paper/obsidian canvases and crisp white/graphite cards
+ * - When Monet Dynamic Color is enabled on Android 12+, adopts the wallpaper's accent palette
+ *   while keeping backgrounds and card surfaces clean and uncluttered.
+ */
 @Composable
 fun SignalMonitorTheme(
     darkTheme: Boolean,
@@ -88,16 +102,39 @@ fun SignalMonitorTheme(
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) {
+                dynamic.copy(
+                    background = BackgroundDark,
+                    surface = SurfaceDark,
+                    surfaceContainerLowest = SurfaceContainerLowestDark,
+                    surfaceContainerLow = SurfaceContainerLowDark,
+                    surfaceContainer = SurfaceContainerDark,
+                    surfaceContainerHigh = SurfaceContainerHighDark,
+                    surfaceContainerHighest = SurfaceContainerHighestDark,
+                    outlineVariant = OutlineVariantDark
+                )
+            } else {
+                dynamic.copy(
+                    background = BackgroundLight,
+                    surface = SurfaceLight,
+                    surfaceContainerLowest = SurfaceContainerLowestLight,
+                    surfaceContainerLow = SurfaceContainerLowLight,
+                    surfaceContainer = SurfaceContainerLight,
+                    surfaceContainerHigh = SurfaceContainerHighLight,
+                    surfaceContainerHighest = SurfaceContainerHighestLight,
+                    outlineVariant = OutlineVariantLight
+                )
+            }
         }
-        darkTheme -> FallbackDarkColorScheme
-        else -> FallbackLightColorScheme
+        darkTheme -> CleanDarkColorScheme
+        else -> CleanLightColorScheme
     }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         LaunchedEffect(view, darkTheme) {
-            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+            val window = view.context.findActivity()?.window ?: return@LaunchedEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme

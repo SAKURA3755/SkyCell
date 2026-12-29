@@ -36,23 +36,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NetworkCell
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SimCardAlert
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -63,7 +56,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -82,7 +74,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -101,6 +92,11 @@ import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.telephony.BandDecoder
 import com.signalmonitor.app.ui.SignalViewModel
+import com.signalmonitor.app.ui.components.CleanCard
+import com.signalmonitor.app.ui.components.CleanDivider
+import com.signalmonitor.app.ui.components.CleanKeyValueGrid
+import com.signalmonitor.app.ui.components.CleanOutlineTag
+import com.signalmonitor.app.ui.components.CleanTag
 import com.signalmonitor.app.ui.components.HyperOsScrollContainer
 import com.signalmonitor.app.ui.components.RfMetricGauge
 import com.signalmonitor.app.ui.components.SignalBarsIndicator
@@ -165,21 +161,22 @@ fun HomeScreen(
 
     val headerContainerColor by animateColorAsState(
         targetValue = if (isActivePageScrolled) {
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surface
         },
-        animationSpec = tween(220),
-        label = "hyperos_header_color"
+        animationSpec = tween(200),
+        label = "clean_header_color"
     )
     val headerDividerAlpha by animateFloatAsState(
-        targetValue = if (isActivePageScrolled) 0.45f else 0f,
+        targetValue = if (isActivePageScrolled) 0.75f else 0.45f,
         animationSpec = tween(200),
-        label = "hyperos_header_divider"
+        label = "clean_header_divider"
     )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -191,21 +188,20 @@ fun HomeScreen(
                         Text(
                             text = strings.appTitle,
                             style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (settings.isDemoMode) {
-                            BadgePill(
+                            CleanTag(
                                 text = strings.demoBadge,
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                tint = MaterialTheme.colorScheme.tertiary
                             )
                         }
                         if (isPaused) {
-                            BadgePill(
+                            CleanTag(
                                 text = strings.pausedBadge,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -214,7 +210,9 @@ fun HomeScreen(
                     IconButton(onClick = viewModel::togglePaused) {
                         Icon(
                             imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = if (isPaused) strings.cdResume else strings.cdPause
+                            contentDescription = if (isPaused) strings.cdResume else strings.cdPause,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     IconButton(
@@ -237,7 +235,9 @@ fun HomeScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = strings.cdCopyReport
+                            contentDescription = strings.cdCopyReport,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     IconButton(
@@ -257,13 +257,18 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = strings.cdRefresh,
-                            modifier = Modifier.rotate(refreshRotation.value)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(21.dp)
+                                .rotate(refreshRotation.value)
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = strings.cdSettings
+                            contentDescription = strings.cdSettings,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 },
@@ -302,9 +307,10 @@ fun HomeScreen(
                             )
                         }
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 HorizontalDivider(
+                    thickness = 0.6.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = headerDividerAlpha)
                 )
             }
@@ -313,7 +319,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     PermissionRequiredCard(
                         onRequestPermissions = onRequestPermissions,
@@ -438,8 +444,8 @@ private fun SimTelemetryPage(
         modifier = Modifier
             .fillMaxSize()
             .hyperOsVerticalOverscroll(overscrollState),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (!sim.isInserted) {
             item(key = "empty_${sim.slotIndex}", contentType = "empty_sim") {
@@ -545,13 +551,7 @@ private fun PermissionRequiredCard(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        )
-    ) {
+    CleanCard {
         Column(
             modifier = Modifier.padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -562,34 +562,35 @@ private fun PermissionRequiredCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Security,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = strings.permTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = strings.permSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             Text(
                 text = strings.permBody,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -597,13 +598,15 @@ private fun PermissionRequiredCard(
             ) {
                 Button(
                     onClick = onRequestPermissions,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(strings.btnGrantPerm)
                 }
                 FilledTonalButton(
                     onClick = onEnableDemoMode,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(strings.btnViewDemo)
                 }
@@ -633,13 +636,7 @@ private fun EmptySimCard(
     onEnableDemoMode: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    CleanCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -650,8 +647,8 @@ private fun EmptySimCard(
             Icon(
                 imageVector = Icons.Rounded.SimCardAlert,
                 contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.size(38.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
             Text(
                 text = strings.emptySimTitle(slotIndex + 1),
@@ -660,12 +657,15 @@ private fun EmptySimCard(
             )
             Text(
                 text = strings.emptySimBody,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (!isDemoMode) {
                 Spacer(modifier = Modifier.height(4.dp))
-                FilledTonalButton(onClick = onEnableDemoMode) {
+                FilledTonalButton(
+                    onClick = onEnableDemoMode,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
                     Text(strings.btnEnableDemo)
                 }
             }
@@ -682,76 +682,68 @@ private fun HeroSignalCard(
     val strings = LocalAppStrings.current
     val accent by animateColorAsState(
         targetValue = qualityColor(sim.quality),
-        animationSpec = tween(350),
+        animationSpec = tween(300),
         label = "hero_quality_accent"
     )
-    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val updatedText = timeFormatter.format(Date(sim.lastUpdatedMillis))
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        )
-    ) {
+    CleanCard {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Top carrier & network generation header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = sim.carrierName,
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (sim.isDefaultDataSim) {
-                            BadgePill(
+                            CleanTag(
                                 text = strings.dataSimBadge,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         if (sim.isRoaming) {
-                            BadgePill(
+                            CleanTag(
                                 text = strings.roamingBadge,
-                                containerColor = MaterialTheme.colorScheme.tertiary,
-                                contentColor = MaterialTheme.colorScheme.onTertiary
+                                tint = MaterialTheme.colorScheme.tertiary
                             )
                         }
                     }
                     Text(
                         text = strings.simSlotMeta(sim.slotIndex + 1, sim.plmn, updatedText),
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFeatureSettings = "tnum"
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary
-                ) {
-                    Text(
-                        text = strings.generationLabel(sim.generation),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
+                CleanTag(
+                    text = strings.generationLabel(sim.generation),
+                    tint = MaterialTheme.colorScheme.primary,
+                    backgroundAlpha = 0.12f
+                )
             }
 
+            // Primary RSRP numeric readout + clean bars & quality label
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -766,31 +758,36 @@ private fun HeroSignalCard(
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontFeatureSettings = "tnum"
                         ),
-                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "dBm RSRP",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        modifier = Modifier.padding(bottom = 7.dp)
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 4.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = accent.copy(alpha = 0.18f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(accent)
+                        )
                         Text(
                             text = strings.signalQualityBadge(sim.quality),
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            fontWeight = FontWeight.Medium,
+                            color = accent
                         )
                     }
                     SignalBarsIndicator(
@@ -800,117 +797,91 @@ private fun HeroSignalCard(
                 }
             }
 
-            if (sim.isDefaultDataSim) {
-                TrafficSpeedBar(trafficSpeedFlow = trafficSpeedFlow)
+            // Band summary outline tags (zero clunky AssistChip chrome)
+            if (sim.nrParams?.band != null || sim.lteParams?.band != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sim.nrParams?.band?.let { band ->
+                        CleanOutlineTag(
+                            text = "5G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.nrParams.frequencyMHz)}",
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    sim.lteParams?.band?.let { band ->
+                        val bw = sim.lteParams.bandwidthMHzLabel
+                        val bwSuffix = if (bw != "--") " · $bw" else ""
+                        CleanOutlineTag(
+                            text = "4G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.lteParams.downlinkFreqMHz)}$bwSuffix",
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                sim.nrParams?.band?.let { band ->
-                    AssistChip(
-                        onClick = {},
-                        label = {
-                            Text(
-                                text = "5G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.nrParams.frequencyMHz)}"
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.SignalCellularAlt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
-                sim.lteParams?.band?.let { band ->
-                    val bw = sim.lteParams.bandwidthMHzLabel
-                    val bwSuffix = if (bw != "--") " · $bw" else ""
-                    AssistChip(
-                        onClick = {},
-                        label = {
-                            Text(
-                                text = "4G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.lteParams.downlinkFreqMHz)}$bwSuffix"
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.NetworkCell,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
+            // Quiet inline mobile data throughput footer (no nested grey box)
+            if (sim.isDefaultDataSim) {
+                CleanDivider(alpha = 0.45f)
+                TrafficSpeedRow(trafficSpeedFlow = trafficSpeedFlow)
             }
         }
     }
 }
 
 @Composable
-private fun TrafficSpeedBar(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
+private fun TrafficSpeedRow(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
     val strings = LocalAppStrings.current
     val trafficSpeed by trafficSpeedFlow.collectAsStateWithLifecycle()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            text = strings.mobileSpeedTitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = strings.mobileSpeedTitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowDownward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = BandDecoder.formatSpeed(trafficSpeed.downloadBytesPerSec),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowUpward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = BandDecoder.formatSpeed(trafficSpeed.uploadBytesPerSec),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDownward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = BandDecoder.formatSpeed(trafficSpeed.downloadBytesPerSec),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowUpward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = BandDecoder.formatSpeed(trafficSpeed.uploadBytesPerSec),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }
@@ -923,13 +894,7 @@ private fun NrBandParametersCard(
     onOpenGlossary: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    CleanCard {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -939,71 +904,46 @@ private fun NrBandParametersCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CellTower,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = strings.nrCardTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Text(
+                    text = strings.nrCardTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val bandTag = nrParams?.band?.let { "${it.bandName} (${it.duplexMode})" }
+                    val bandTag = nrParams?.band?.let { "${it.bandName} · ${it.duplexMode}" }
                         ?: if (nrParams != null) strings.nrActiveBadge else strings.notCampedBadge
-                    BadgePill(
+                    CleanTag(
                         text = bandTag,
-                        containerColor = if (nrParams != null) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        contentColor = if (nrParams != null) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = if (nrParams != null) {
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
+                        backgroundAlpha = if (nrParams != null) 0.1f else 0.07f
                     )
                     IconButton(
                         onClick = onOpenGlossary,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = strings.cdHelp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
             if (nrParams == null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = strings.nrEmptyText(strings.generationLabel(generation)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = strings.nrEmptyText(strings.generationLabel(generation)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
                 val rsrpQuality = BandDecoder.classifyRsrp(nrParams.ssRsrpDbm)
                 RfMetricGauge(
@@ -1014,7 +954,7 @@ private fun NrBandParametersCard(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     RfMetricGauge(
                         label = "SS-RSRQ",
@@ -1032,14 +972,14 @@ private fun NrBandParametersCard(
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                CleanDivider(alpha = 0.45f)
 
                 val bandText = nrParams.band?.let { "${it.bandName} · ${it.commonName}" } ?: "--"
                 val extraBands = if (nrParams.reportedBands.size > 1) {
                     nrParams.reportedBands.joinToString(" + ") { "n$it" }
                 } else null
 
-                ParameterGrid(
+                CleanKeyValueGrid(
                     items = buildList {
                         add(strings.labelBand5g to (extraBands ?: bandText))
                         add(strings.labelCenterFreq to BandDecoder.formatFrequency(nrParams.frequencyMHz))
@@ -1067,13 +1007,7 @@ private fun LteBandParametersCard(
     onOpenGlossary: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    CleanCard {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1083,71 +1017,46 @@ private fun LteBandParametersCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NetworkCell,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                    Text(
-                        text = if (isNsaAnchor) strings.lteCardNsaTitle else strings.lteCardTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Text(
+                    text = if (isNsaAnchor) strings.lteCardNsaTitle else strings.lteCardTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val bandTag = lteParams?.band?.let { "${it.bandName} (${it.duplexMode})" }
+                    val bandTag = lteParams?.band?.let { "${it.bandName} · ${it.duplexMode}" }
                         ?: if (lteParams != null) strings.lteActiveBadge else strings.notCampedBadge
-                    BadgePill(
+                    CleanTag(
                         text = bandTag,
-                        containerColor = if (lteParams != null) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        contentColor = if (lteParams != null) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
+                        tint = if (lteParams != null) {
+                            MaterialTheme.colorScheme.tertiary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
+                        backgroundAlpha = if (lteParams != null) 0.1f else 0.07f
                     )
                     IconButton(
                         onClick = onOpenGlossary,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = strings.cdHelp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
             if (lteParams == null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = strings.lteEmptyText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = strings.lteEmptyText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
                 val rsrpQuality = BandDecoder.classifyRsrp(lteParams.rsrpDbm)
                 RfMetricGauge(
@@ -1158,7 +1067,7 @@ private fun LteBandParametersCard(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     RfMetricGauge(
                         label = "RSRQ",
@@ -1176,7 +1085,7 @@ private fun LteBandParametersCard(
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                CleanDivider(alpha = 0.45f)
 
                 val bandText = lteParams.band?.let { "${it.bandName} · ${it.commonName}" } ?: "--"
                 val enbText = if (lteParams.eNodeBId != null && lteParams.sectorId != null) {
@@ -1191,7 +1100,7 @@ private fun LteBandParametersCard(
                     "--"
                 }
 
-                ParameterGrid(
+                CleanKeyValueGrid(
                     items = listOf(
                         strings.labelBand4g to bandText,
                         strings.labelDownlinkFreq to BandDecoder.formatFrequency(lteParams.downlinkFreqMHz),
@@ -1216,23 +1125,17 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
     var expanded by remember { mutableStateOf(false) }
     val visibleNeighbors = if (expanded || neighbors.size <= 3) neighbors else neighbors.take(3)
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    CleanCard(
+        modifier = Modifier.animateContentSize(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
         )
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1245,12 +1148,18 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (neighbors.size > 3) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) strings.collapse else strings.expandAll)
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (expanded) strings.collapse else strings.expandAll,
+                            style = MaterialTheme.typography.labelMedium
+                        )
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1261,34 +1170,29 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
                                 .background(cellQualityColor)
                         )
-                        BadgePill(
+                        CleanTag(
                             text = if (cell.is5g) "5G" else "4G",
-                            containerColor = if (cell.is5g) {
-                                MaterialTheme.colorScheme.primaryContainer
+                            tint = if (cell.is5g) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            contentColor = if (cell.is5g) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                                MaterialTheme.colorScheme.secondary
                             }
                         )
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = "${cell.bandLabel} · PCI ${cell.pci ?: "--"}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1323,7 +1227,7 @@ private fun NeighborCellsCard(neighbors: List<NeighborCellInfo>) {
                     }
                 }
                 if (index < visibleNeighbors.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    CleanDivider(alpha = 0.4f)
                 }
             }
         }
@@ -1346,108 +1250,35 @@ private fun RfGlossaryBottomSheet(onDismiss: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = strings.glossaryTitle,
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 8.dp)
             )
-            strings.glossaryItems.forEach { entry ->
-                GlossaryItem(title = entry.title, body = entry.body)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlossaryItem(title: String, body: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun ParameterGrid(items: List<Pair<String, String>>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(2).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowItems.forEach { (label, value) ->
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            strings.glossaryItems.forEachIndexed { idx, entry ->
+                Column(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = entry.body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+                if (idx < strings.glossaryItems.lastIndex) {
+                    CleanDivider(alpha = 0.45f)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun BadgePill(
-    text: String,
-    containerColor: Color,
-    contentColor: Color
-) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = containerColor
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
     }
 }

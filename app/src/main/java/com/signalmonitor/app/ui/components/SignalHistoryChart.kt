@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,12 +20,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.signalmonitor.app.ui.i18n.LocalAppStrings
 
 /**
- * Real-time RSRP waveform chart rendered in Material Design 3 surface styling.
+ * Clean minimalist RSRP waveform card with ultra-fine 1.8dp stroke, subtle gradient wash,
+ * and pre-allocated Path objects for zero-jank live sampling.
  */
 @Composable
 fun SignalHistoryChartCard(
@@ -36,17 +34,15 @@ fun SignalHistoryChartCard(
 ) {
     val strings = LocalAppStrings.current
     val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val fillTop = lineColor.copy(alpha = 0.28f)
-    val fillBottom = lineColor.copy(alpha = 0.01f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val fillTop = lineColor.copy(alpha = 0.14f)
+    val fillBottom = lineColor.copy(alpha = 0.0f)
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    val strokePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f) }
+
+    CleanCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -70,8 +66,7 @@ fun SignalHistoryChartCard(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFeatureSettings = "tnum"
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -79,9 +74,9 @@ fun SignalHistoryChartCard(
             if (history.size < 2) {
                 Text(
                     text = strings.rsrpChartCollecting,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp)
+                    modifier = Modifier.padding(vertical = 22.dp)
                 )
             } else {
                 val minDbm = -130f
@@ -89,11 +84,10 @@ fun SignalHistoryChartCard(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(110.dp)
+                        .height(98.dp)
                 ) {
                     val width = size.width
                     val height = size.height
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
 
                     listOf(-80f, -100f, -120f).forEach { ref ->
                         val ratio = ((ref - minDbm) / (maxDbm - minDbm)).coerceIn(0f, 1f)
@@ -102,37 +96,42 @@ fun SignalHistoryChartCard(
                             color = gridColor,
                             start = Offset(0f, y),
                             end = Offset(width, y),
-                            strokeWidth = 1.dp.toPx(),
+                            strokeWidth = 0.7.dp.toPx(),
                             pathEffect = dashEffect
                         )
                     }
 
                     val stepX = width / (history.size - 1).coerceAtLeast(1)
-                    val points = history.mapIndexed { index, value ->
+                    strokePath.reset()
+                    var prevX = 0f
+                    var prevY = 0f
+                    var firstX = 0f
+                    var lastX = 0f
+                    var lastY = 0f
+
+                    history.forEachIndexed { index, value ->
                         val clamped = value.toFloat().coerceIn(minDbm, maxDbm)
                         val yRatio = (clamped - minDbm) / (maxDbm - minDbm)
-                        Offset(
-                            x = index * stepX,
-                            y = height * (1f - yRatio)
-                        )
-                    }
-
-                    val strokePath = Path().apply {
-                        moveTo(points.first().x, points.first().y)
-                        for (i in 1 until points.size) {
-                            val prev = points[i - 1]
-                            val curr = points[i]
-                            val midX = (prev.x + curr.x) / 2f
-                            cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                        val x = index * stepX
+                        val y = height * (1f - yRatio)
+                        if (index == 0) {
+                            firstX = x
+                            strokePath.moveTo(x, y)
+                        } else {
+                            val midX = (prevX + x) / 2f
+                            strokePath.cubicTo(midX, prevY, midX, y, x, y)
                         }
+                        prevX = x
+                        prevY = y
+                        lastX = x
+                        lastY = y
                     }
 
-                    val fillPath = Path().apply {
-                        addPath(strokePath)
-                        lineTo(points.last().x, height)
-                        lineTo(points.first().x, height)
-                        close()
-                    }
+                    fillPath.reset()
+                    fillPath.addPath(strokePath)
+                    fillPath.lineTo(lastX, height)
+                    fillPath.lineTo(firstX, height)
+                    fillPath.close()
 
                     drawPath(
                         path = fillPath,
@@ -147,21 +146,21 @@ fun SignalHistoryChartCard(
                         path = strokePath,
                         color = lineColor,
                         style = Stroke(
-                            width = 2.6.dp.toPx(),
+                            width = 1.9.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
                     )
 
-                    val latest = points.last()
+                    val latest = Offset(lastX, lastY)
                     drawCircle(
-                        color = lineColor.copy(alpha = 0.25f),
-                        radius = 7.dp.toPx(),
+                        color = lineColor.copy(alpha = 0.18f),
+                        radius = 6.dp.toPx(),
                         center = latest
                     )
                     drawCircle(
                         color = lineColor,
-                        radius = 3.5.dp.toPx(),
+                        radius = 2.8.dp.toPx(),
                         center = latest
                     )
                 }
@@ -172,18 +171,18 @@ fun SignalHistoryChartCard(
                 ) {
                     Text(
                         text = "-130 dBm",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                     )
                     Text(
                         text = strings.rsrpChartRef,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                     )
                     Text(
                         text = "-60 dBm",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                     )
                 }
             }

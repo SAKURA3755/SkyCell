@@ -19,12 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -140,13 +137,7 @@ fun SatelliteSkyPlotCard(
         }
     }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
+    CleanCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -156,59 +147,41 @@ fun SatelliteSkyPlotCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Explore,
-                        contentDescription = null,
-                        tint = primaryColor
-                    )
-                    Text(
-                        text = strings.skyPlotTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = onSurfaceColor
-                    )
-                }
+                Text(
+                    text = strings.skyPlotTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onSurfaceColor
+                )
 
-                // 1-tap toggle between Heading-Up (rotating) and North-Up (fixed)
+                // Minimalist 1-tap toggle between Heading-Up (rotating) and North-Up (fixed)
                 if (hasCompassSensor) {
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { lockNorthUp = !lockNorthUp },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(10.dp),
                         color = if (lockNorthUp) {
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            primaryColor.copy(alpha = 0.12f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
+                            MaterialTheme.colorScheme.surfaceContainer
                         }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = if (lockNorthUp) Icons.Rounded.Lock else Icons.Rounded.ScreenRotationAlt,
                                 contentDescription = null,
-                                tint = if (lockNorthUp) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = if (lockNorthUp) primaryColor else onSurfaceVariant,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = if (lockNorthUp) strings.northUpLockLabel else strings.headingUpLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (lockNorthUp) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                fontWeight = FontWeight.Medium,
+                                color = if (lockNorthUp) primaryColor else onSurfaceVariant
                             )
                         }
                     }
@@ -225,7 +198,7 @@ fun SatelliteSkyPlotCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 SkyPlotCanvas(
@@ -254,7 +227,7 @@ fun SatelliteSkyPlotCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(primaryColor)
                         )
@@ -270,7 +243,7 @@ fun SatelliteSkyPlotCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(outlineVariant)
                         )
@@ -284,7 +257,7 @@ fun SatelliteSkyPlotCard(
                 Text(
                     text = strings.legendElevation,
                     style = MaterialTheme.typography.labelSmall,
-                    color = onSurfaceVariant
+                    color = onSurfaceVariant.copy(alpha = 0.8f)
                 )
             }
         }
@@ -314,54 +287,33 @@ private fun CompassHeadingRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.secondaryContainer
-            ) {
-                Text(
-                    text = if (hasCompassSensor) {
-                        strings.headingReadout(normHeading, cardinalLabel)
-                    } else {
-                        strings.noCompassSensor
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
+            Text(
+                text = if (hasCompassSensor) {
+                    strings.headingReadout(normHeading, cardinalLabel)
+                } else {
+                    strings.noCompassSensor
+                },
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (hasCompassSensor) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isTrueNorth) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    }
-                ) {
-                    Text(
-                        text = if (isTrueNorth) strings.trueNorthTag else strings.magneticNorthTag,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isTrueNorth) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                CleanTag(
+                    text = if (isTrueNorth) strings.trueNorthTag else strings.magneticNorthTag,
+                    tint = if (isTrueNorth) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    backgroundAlpha = if (isTrueNorth) 0.1f else 0.08f
+                )
             }
         }
 
         if (needsCalibration) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -372,7 +324,7 @@ private fun CompassHeadingRow(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = strings.compassCalibrateWarning,

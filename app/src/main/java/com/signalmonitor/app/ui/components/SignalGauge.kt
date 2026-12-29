@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.signalmonitor.app.model.SignalQuality
@@ -48,7 +47,7 @@ fun qualityColor(quality: SignalQuality): Color = when (quality) {
 }
 
 /**
- * 4-bar cellular signal strength glyph with smooth animated color transitions.
+ * Minimalist 4-bar cellular signal strength indicator with clean rounded bars.
  */
 @Composable
 fun SignalBarsIndicator(
@@ -58,16 +57,16 @@ fun SignalBarsIndicator(
 ) {
     val animatedActiveColor by animateColorAsState(
         targetValue = activeColor,
-        animationSpec = tween(350),
+        animationSpec = tween(300),
         label = "signal_bars_color"
     )
-    val inactiveColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    Canvas(modifier = modifier.size(width = 34.dp, height = 26.dp)) {
+    val inactiveColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    Canvas(modifier = modifier.size(width = 26.dp, height = 19.dp)) {
         val barCount = 4
-        val gap = size.width * 0.12f
+        val gap = size.width * 0.14f
         val barWidth = (size.width - gap * (barCount - 1)) / barCount
         for (i in 0 until barCount) {
-            val heightFraction = 0.32f + (i * 0.22f)
+            val heightFraction = 0.30f + (i * 0.23f)
             val barHeight = size.height * heightFraction
             val left = i * (barWidth + gap)
             val top = size.height - barHeight
@@ -82,7 +81,7 @@ fun SignalBarsIndicator(
 }
 
 /**
- * Compact RF metric gauge (e.g., RSRP, RSRQ, SINR) with spring-animated MD3 linear bar.
+ * Clean ultra-slim 3.5dp RF metric hairline gauge (RSRP, RSRQ, SINR).
  */
 @Composable
 fun RfMetricGauge(
@@ -102,7 +101,7 @@ fun RfMetricGauge(
     )
     val animatedAccent by animateColorAsState(
         targetValue = accentColor,
-        animationSpec = tween(350),
+        animationSpec = tween(300),
         label = "rf_metric_color"
     )
 
@@ -117,7 +116,7 @@ fun RfMetricGauge(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
@@ -132,18 +131,16 @@ fun RfMetricGauge(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .height(3.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
-            LinearProgressIndicator(
-                progress = { animatedProgress },
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = animatedAccent,
-                trackColor = Color.Transparent,
-                strokeCap = StrokeCap.Round
+                    .fillMaxWidth(animatedProgress)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(animatedAccent)
             )
         }
     }
