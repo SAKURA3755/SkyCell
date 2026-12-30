@@ -19,13 +19,16 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.signalmonitor.app.model.ImsiStatus
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
 import com.signalmonitor.app.model.NrCellParams
 import com.signalmonitor.app.model.RadioGeneration
+import com.signalmonitor.app.model.SimIdentityInfo
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.telephony.BandDecoder
+import com.signalmonitor.app.telephony.SimIdentityDecoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -68,6 +71,11 @@ class TelephonySignalRepository(private val context: Context) {
         ) == PackageManager.PERMISSION_GRANTED
         return phoneState && fineLocation
     }
+
+    fun hasPhoneNumbersPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_PHONE_NUMBERS
+        ) == PackageManager.PERMISSION_GRANTED
 
     fun readMobileTrafficSpeed(): TrafficSpeed {
         val now = System.currentTimeMillis()
@@ -264,6 +272,8 @@ class TelephonySignalRepository(private val context: Context) {
             subMnc = subMnc
         )
 
+        val simIdentity = readSimIdentity(sub, subTm)
+
         return SimSignalSnapshot(
             slotIndex = slotIndex,
             subscriptionId = sub.subscriptionId,
@@ -277,6 +287,7 @@ class TelephonySignalRepository(private val context: Context) {
             signalLevel = level.coerceIn(0, 4),
             primaryRsrpDbm = primaryRsrp,
             quality = BandDecoder.classifyRsrp(primaryRsrp),
+            simIdentity = simIdentity,
             nrParams = nrParams,
             lteParams = lteParams,
             neighborCells = neighbors,
@@ -284,6 +295,79 @@ class TelephonySignalRepository(private val context: Context) {
                 historyBySlot[slotIndex]?.toList().orEmpty()
             },
             lastUpdatedMillis = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * Multi-source SIM Phone Number (MSISDN) & IMSI / HPLMN extraction:
+     * - Phone number tries API 33+ SubscriptionManager.getPhoneNumber, SubscriptionInfo.number,
+     *   and per-subscription TelephonyManager.line1Number.
+     * - Full 15-digit IMSI is attempted via TelephonyManager.subscriberId; when blocked on
+     *   Android 10+ for non-privileged apps, falls back cleanly to SIM HPLMN (MCC+MNC) via simOperator.
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission", "HardwareIds")
+    private fun readSimIdentity(sub: SubscriptionInfo, subTm: TelephonyManager): SimIdentityInfo {
+        val hasPhoneNumPerm = hasPhoneNumbersPermission()
+
+        val rawCandidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { subscriptionManager.getPhoneNumber(sub.subscriptionId) }
+                    .getOrNull()
+                    ?.let(::add)
+            }
+            runCatching { sub.number }.getOrNull()?.let(::add)
+            runCatching { subTm.line1Number }.getOrNull()?.let(::add)
+        }
+        val sanitizedNumber = rawCandidates.firstNotNullOfOrNull { SimIdentityDecoder.sanitizePhoneNumber(it) }
+        val formattedNumber = sanitizedNumber?.let { SimIdentityDecoder.formatPhoneNumber(it) }
+
+        val fullImsi = runCatching { subTm.subscriberId }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.length in 14..16 && it.all(Char::isDigit) }
+
+        val simOperator = runCatching { subTm.simOperator }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.length in 5..6 && it.all(Char::isDigit) }
+            ?: if (!sub.mccString.isNullOrBlank() && !sub.mncString.isNullOrBlank()) {
+                "${sub.mccString}${sub.mncString}".filter(Char::isDigit).takeIf { it.length in 5..6 }
+            } else {
+                null
+            }
+
+        val imsiStatus = when {
+            fullImsi != null -> ImsiStatus.FULL
+            simOperator != null -> ImsiStatus.PREFIX_ONLY
+            else -> ImsiStatus.UNAVAILABLE
+        }
+        val homePlmn = SimIdentityDecoder.parseHomePlmn(simOperator ?: fullImsi)
+        val imsiPrefix = simOperator ?: SimIdentityDecoder.extractImsiPrefix(fullImsi)
+
+        val simOpName = runCatching { subTm.simOperatorName }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.all { c -> c.isDigit() || c == '-' } }
+            ?: BandDecoder.lookupOperatorName(homePlmn)
+
+        val countryIso = runCatching { subTm.simCountryIso }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.uppercase()
+            ?: sub.countryIso?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
+
+        return SimIdentityInfo(
+            phoneNumber = sanitizedNumber,
+            formattedPhoneNumber = formattedNumber,
+            imsi = fullImsi,
+            imsiPrefix = imsiPrefix,
+            imsiStatus = imsiStatus,
+            homePlmn = homePlmn,
+            homeOperatorName = simOpName,
+            simCountryIso = countryIso,
+            hasPhoneNumberPermission = hasPhoneNumPerm
         )
     }
 

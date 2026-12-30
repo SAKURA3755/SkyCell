@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SimCardAlert
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -77,20 +80,24 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.ImsiStatus
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
 import com.signalmonitor.app.model.NrCellParams
 import com.signalmonitor.app.model.RadioGeneration
 import com.signalmonitor.app.model.SatelliteSnapshot
+import com.signalmonitor.app.model.SimIdentityInfo
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.telephony.BandDecoder
+import com.signalmonitor.app.telephony.SimIdentityDecoder
 import com.signalmonitor.app.ui.SignalViewModel
 import com.signalmonitor.app.ui.components.CleanCard
 import com.signalmonitor.app.ui.components.CleanDivider
@@ -339,6 +346,13 @@ fun HomeScreen(
                                 trafficSpeedFlow = viewModel.trafficSpeedFlow,
                                 isDemoMode = settings.isDemoMode,
                                 onEnableDemoMode = { viewModel.setDemoMode(true) },
+                                onRequestPermissions = onRequestPermissions,
+                                onCopyValue = { value, toast ->
+                                    clipboardManager.setText(AnnotatedString(value))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(toast)
+                                    }
+                                },
                                 onOpenGlossary = { showGlossarySheet = true },
                                 onScrolledChanged = { scrolled -> page0Scrolled = scrolled }
                             )
@@ -347,6 +361,13 @@ fun HomeScreen(
                                 trafficSpeedFlow = viewModel.trafficSpeedFlow,
                                 isDemoMode = settings.isDemoMode,
                                 onEnableDemoMode = { viewModel.setDemoMode(true) },
+                                onRequestPermissions = onRequestPermissions,
+                                onCopyValue = { value, toast ->
+                                    clipboardManager.setText(AnnotatedString(value))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(toast)
+                                    }
+                                },
                                 onOpenGlossary = { showGlossarySheet = true },
                                 onScrolledChanged = { scrolled -> page1Scrolled = scrolled }
                             )
@@ -423,6 +444,8 @@ private fun SimTelemetryPage(
     trafficSpeedFlow: StateFlow<TrafficSpeed>,
     isDemoMode: Boolean,
     onEnableDemoMode: () -> Unit,
+    onRequestPermissions: () -> Unit,
+    onCopyValue: (String, String) -> Unit,
     onOpenGlossary: () -> Unit,
     onScrolledChanged: (Boolean) -> Unit
 ) {
@@ -479,11 +502,28 @@ private fun SimTelemetryPage(
                 }
             }
 
-            item(key = "chart_${sim.slotIndex}", contentType = "chart") {
+            item(key = "identity_${sim.slotIndex}", contentType = "identity") {
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
                         itemIndex = 1,
+                        overscrollState = overscrollState
+                    )
+                ) {
+                    SimIdentityCard(
+                        subscriptionId = sim.subscriptionId,
+                        identity = sim.simIdentity,
+                        onRequestPermissions = onRequestPermissions,
+                        onCopyValue = onCopyValue
+                    )
+                }
+            }
+
+            item(key = "chart_${sim.slotIndex}", contentType = "chart") {
+                Box(
+                    modifier = Modifier.hyperOsCardMotion(
+                        listState = listState,
+                        itemIndex = 2,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -495,7 +535,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 2,
+                        itemIndex = 3,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -511,7 +551,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 3,
+                        itemIndex = 4,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -528,7 +568,7 @@ private fun SimTelemetryPage(
                     Box(
                         modifier = Modifier.hyperOsCardMotion(
                             listState = listState,
-                            itemIndex = 4,
+                            itemIndex = 5,
                             overscrollState = overscrollState
                         )
                     ) {
@@ -540,6 +580,240 @@ private fun SimTelemetryPage(
 
         item(key = "bottom_spacer_${sim.slotIndex}", contentType = "spacer") {
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+/**
+ * Clean minimalist SIM Identity Card displaying recognized Phone Number (MSISDN) & IMSI / HPLMN,
+ * with 1-tap privacy masking for safe screenshots and 1-tap clipboard copy.
+ */
+@Composable
+private fun SimIdentityCard(
+    subscriptionId: Int,
+    identity: SimIdentityInfo,
+    onRequestPermissions: () -> Unit,
+    onCopyValue: (String, String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var maskSensitive by remember { mutableStateOf(false) }
+
+    val formattedNumber = identity.formattedPhoneNumber ?: identity.phoneNumber
+    val displayNumber = formattedNumber?.let {
+        if (maskSensitive) SimIdentityDecoder.maskPhoneNumber(it) else it
+    }
+    val imsiDisplay = SimIdentityDecoder.formatImsiDisplay(identity, masked = maskSensitive)
+    val copyableImsi = identity.imsi ?: identity.imsiPrefix
+    val countryBadge = SimIdentityDecoder.formatCountryBadge(identity.simCountryIso, identity.homePlmn)
+
+    CleanCard {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.simIdentityTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (subscriptionId >= 0) {
+                        Text(
+                            text = "SubID #$subscriptionId",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { maskSensitive = !maskSensitive },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (maskSensitive) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = strings.cdToggleMask,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            // Row 1: Phone Number
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(
+                        if (formattedNumber != null) {
+                            Modifier.clickable {
+                                onCopyValue(identity.phoneNumber ?: formattedNumber, strings.copiedPhoneToast)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.simPhoneNumberLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                when {
+                    displayNumber != null -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = displayNumber,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = strings.tapToCopyHint,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                    !identity.hasPhoneNumberPermission -> {
+                        Text(
+                            text = strings.simGrantNumberPerm,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onRequestPermissions)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = strings.simNumberUnavailable,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            CleanDivider(alpha = 0.42f)
+
+            // Row 2: IMSI / HPLMN
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(
+                        if (copyableImsi != null) {
+                            Modifier.clickable {
+                                onCopyValue(copyableImsi, strings.copiedImsiToast)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "IMSI",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (identity.imsiStatus) {
+                            ImsiStatus.FULL -> CleanTag(
+                                text = strings.simImsiFullTag,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            ImsiStatus.PREFIX_ONLY -> CleanTag(
+                                text = strings.simImsiPrefixTag,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                backgroundAlpha = 0.08f
+                            )
+                            ImsiStatus.UNAVAILABLE -> Unit
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = imsiDisplay,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (copyableImsi != null) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = strings.tapToCopyHint,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Home operator + country + HPLMN caption
+                val homeMeta = listOfNotNull(
+                    countryBadge,
+                    identity.homeOperatorName,
+                    identity.homePlmn?.let { "HPLMN $it" }
+                ).joinToString(" · ")
+                if (homeMeta.isNotEmpty()) {
+                    Text(
+                        text = homeMeta,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (identity.imsiStatus == ImsiStatus.PREFIX_ONLY) {
+                    Text(
+                        text = strings.simImsiRestrictedHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
+                }
+            }
         }
     }
 }

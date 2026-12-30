@@ -1,9 +1,11 @@
 package com.signalmonitor.app.telephony
 
+import com.signalmonitor.app.model.ImsiStatus
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
 import com.signalmonitor.app.model.NrCellParams
 import com.signalmonitor.app.model.RadioGeneration
+import com.signalmonitor.app.model.SimIdentityInfo
 import com.signalmonitor.app.model.SimSignalSnapshot
 import kotlin.random.Random
 
@@ -46,6 +48,17 @@ class DemoSignalProvider {
             signalLevel = 4,
             primaryRsrpDbm = sim1Rsrp,
             quality = BandDecoder.classifyRsrp(sim1Rsrp),
+            simIdentity = SimIdentityInfo(
+                phoneNumber = "+8618901086628",
+                formattedPhoneNumber = SimIdentityDecoder.formatPhoneNumber("+8618901086628"),
+                imsi = "460110482910537",
+                imsiPrefix = "46011",
+                imsiStatus = ImsiStatus.FULL,
+                homePlmn = "460-11",
+                homeOperatorName = "中国电信",
+                simCountryIso = "CN",
+                hasPhoneNumberPermission = true
+            ),
             nrParams = NrCellParams(
                 band = nrBand1,
                 reportedBands = listOf(78),
@@ -94,7 +107,7 @@ class DemoSignalProvider {
             lastUpdatedMillis = now
         )
 
-        // SIM 2: 5G NSA (EN-DC) with 4G LTE B41 + 5G NR n41 (2600 MHz)
+        // SIM 2: 5G NSA (EN-DC) with 4G LTE B40 + 5G NR n41 (2600 MHz)
         val sim2LteRsrp = (-98..-91).random()
         val sim2NrRsrp = (-95..-88).random()
         val sim2Sinr = (8..15).random()
@@ -118,6 +131,17 @@ class DemoSignalProvider {
             signalLevel = 3,
             primaryRsrpDbm = sim2NrRsrp,
             quality = BandDecoder.classifyRsrp(sim2NrRsrp),
+            simIdentity = SimIdentityInfo(
+                phoneNumber = "+8613800138000",
+                formattedPhoneNumber = SimIdentityDecoder.formatPhoneNumber("+8613800138000"),
+                imsi = "460008391042615",
+                imsiPrefix = "46000",
+                imsiStatus = ImsiStatus.FULL,
+                homePlmn = "460-00",
+                homeOperatorName = "中国移动",
+                simCountryIso = "CN",
+                hasPhoneNumberPermission = true
+            ),
             nrParams = NrCellParams(
                 band = nrBand2,
                 reportedBands = listOf(41),

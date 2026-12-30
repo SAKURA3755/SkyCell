@@ -124,6 +124,31 @@ data class NeighborCellInfo(
 )
 
 /**
+ * Availability tier of the SIM card's IMSI on the current Android version / privilege level.
+ */
+enum class ImsiStatus {
+    FULL,        // Full 14-15 digit IMSI read from TelephonyManager.subscriberId
+    PREFIX_ONLY, // Android 10+ blocks full subscriberId for non-privileged apps; HPLMN (MCC+MNC) identified
+    UNAVAILABLE
+}
+
+/**
+ * SIM card identity telemetry: phone number (MSISDN), IMSI / HPLMN prefix, home operator & country.
+ */
+@Immutable
+data class SimIdentityInfo(
+    val phoneNumber: String? = null,
+    val formattedPhoneNumber: String? = null,
+    val imsi: String? = null,
+    val imsiPrefix: String? = null,
+    val imsiStatus: ImsiStatus = ImsiStatus.UNAVAILABLE,
+    val homePlmn: String? = null,
+    val homeOperatorName: String? = null,
+    val simCountryIso: String? = null,
+    val hasPhoneNumberPermission: Boolean = true
+)
+
+/**
  * Complete snapshot of one SIM slot (Slot 0 = SIM 1, Slot 1 = SIM 2).
  */
 @Immutable
@@ -140,6 +165,7 @@ data class SimSignalSnapshot(
     val signalLevel: Int = 0, // 0..4
     val primaryRsrpDbm: Int? = null,
     val quality: SignalQuality = SignalQuality.UNKNOWN,
+    val simIdentity: SimIdentityInfo = SimIdentityInfo(),
     val nrParams: NrCellParams? = null,
     val lteParams: LteCellParams? = null,
     val neighborCells: List<NeighborCellInfo> = emptyList(),

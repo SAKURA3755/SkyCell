@@ -271,6 +271,16 @@ object BandDecoder {
 
         appendLine("[${strings.appTitle} · $slotLabel]")
         appendLine("$carrierText (PLMN ${sim.plmn}) | $genLabel")
+        val id = sim.simIdentity
+        val phoneDisplay = id.formattedPhoneNumber ?: id.phoneNumber
+        val imsiDisplay = SimIdentityDecoder.formatImsiDisplay(id, masked = false).takeIf { it != "--" }
+        if (phoneDisplay != null || imsiDisplay != null) {
+            val parts = buildList {
+                phoneDisplay?.let { add("${strings.simPhoneNumberLabel}: $it") }
+                imsiDisplay?.let { add("IMSI: $it") }
+            }
+            appendLine(parts.joinToString(" | "))
+        }
         appendLine("RSRP: ${sim.primaryRsrpDbm?.let { "$it dBm" } ?: "--"} ($qualityText)")
         sim.nrParams?.let { nr ->
             appendLine()

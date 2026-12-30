@@ -173,6 +173,8 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         refreshNow()
     }
 
+    fun hasPhoneNumbersPermission(): Boolean = signalRepository.hasPhoneNumbersPermission()
+
     fun setFollowSystemTheme(followSystem: Boolean, currentSystemDark: Boolean) =
         settingsRepository.setFollowSystemTheme(followSystem, currentSystemDark)
 

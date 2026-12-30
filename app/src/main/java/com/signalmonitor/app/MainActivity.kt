@@ -118,6 +118,7 @@ private fun SignalMonitorApp(
 
     val requiredPermissions = arrayOf(
         Manifest.permission.READ_PHONE_STATE,
+        Manifest.permission.READ_PHONE_NUMBERS,
         Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION
     )
@@ -129,7 +130,7 @@ private fun SignalMonitorApp(
     }
 
     LaunchedEffect(Unit) {
-        if (!hasPermissions && !settings.isDemoMode) {
+        if ((!hasPermissions || !viewModel.hasPhoneNumbersPermission()) && !settings.isDemoMode) {
             permissionLauncher.launch(requiredPermissions)
         }
     }
