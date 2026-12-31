@@ -149,6 +149,35 @@ data class SimIdentityInfo(
 )
 
 /**
+ * Carrier Aggregation (CA) / Dual-Connectivity state detected via official public Android APIs
+ * (TelephonyDisplayInfo + ServiceState.cellBandwidths + registered CellInfo entries).
+ */
+enum class CarrierAggregationType {
+    NR_5G_A,
+    NR_NSA_ENDC,
+    LTE_A_PRO,
+    LTE_A,
+    SINGLE_CARRIER,
+    NONE
+}
+
+/**
+ * Aggregated carrier bandwidths, CC count, and observed registered band combination.
+ */
+@Immutable
+data class CarrierAggregationInfo(
+    val type: CarrierAggregationType = CarrierAggregationType.NONE,
+    val isActive: Boolean = false,
+    val carrierCount: Int = 0,
+    val bandwidthsKHz: List<Int> = emptyList(),
+    val totalBandwidthKHz: Int = 0,
+    val bandComboLabels: List<String> = emptyList()
+) {
+    val ccLabel: String
+        get() = if (carrierCount > 0) "${carrierCount}CC" else "--"
+}
+
+/**
  * Complete snapshot of one SIM slot (Slot 0 = SIM 1, Slot 1 = SIM 2).
  */
 @Immutable
@@ -166,6 +195,7 @@ data class SimSignalSnapshot(
     val primaryRsrpDbm: Int? = null,
     val quality: SignalQuality = SignalQuality.UNKNOWN,
     val simIdentity: SimIdentityInfo = SimIdentityInfo(),
+    val carrierAggregation: CarrierAggregationInfo = CarrierAggregationInfo(),
     val nrParams: NrCellParams? = null,
     val lteParams: LteCellParams? = null,
     val neighborCells: List<NeighborCellInfo> = emptyList(),

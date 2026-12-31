@@ -3,6 +3,7 @@ package com.signalmonitor.app.ui.i18n
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.signalmonitor.app.model.AppLanguage
+import com.signalmonitor.app.model.CarrierAggregationType
 import com.signalmonitor.app.model.RadioGeneration
 import com.signalmonitor.app.model.SatelliteConstellation
 import com.signalmonitor.app.model.SignalQuality
@@ -56,6 +57,13 @@ data class AppStrings(
     val simSlotMeta: (Int, String, String) -> String,
     val signalQualityBadge: (SignalQuality) -> String,
     val mobileSpeedTitle: String,
+    // Carrier Aggregation (LTE-A / 5G-A / EN-DC)
+    val caCardTitle: String,
+    val caTotalBwLabel: String,
+    val caBandComboLabel: String,
+    val caIdleHint: String,
+    val caLimitedScellHint: String,
+    val caTypeLabel: (CarrierAggregationType) -> String,
     // SIM Identity (Phone Number & IMSI)
     val simIdentityTitle: String,
     val simPhoneNumberLabel: String,
@@ -293,6 +301,21 @@ val StringsZhCn: AppStrings = AppStrings(
     simSlotMeta = { slot, plmn, time -> "卡槽 $slot · PLMN $plmn · 更新于 $time" },
     signalQualityBadge = { q -> "信号${StringsZhCn.qualityLabel(q)}" },
     mobileSpeedTitle = "移动数据实时速率",
+    caCardTitle = "载波聚合 (CA)",
+    caTotalBwLabel = "聚合总带宽",
+    caBandComboLabel = "已识别频段",
+    caIdleHint = "当前为单载波待机，产生下载流量时基带将动态激活 LTE-A / 5G-A",
+    caLimitedScellHint = "已通过系统公开接口读取聚合带宽；隐藏辅载波独立频点/PCI 需特权权限",
+    caTypeLabel = { t ->
+        when (t) {
+            CarrierAggregationType.NR_5G_A -> "5G-A (NR-CA)"
+            CarrierAggregationType.NR_NSA_ENDC -> "5G NSA (EN-DC)"
+            CarrierAggregationType.LTE_A_PRO -> "LTE-A Pro (4.5G)"
+            CarrierAggregationType.LTE_A -> "LTE-A (4G+)"
+            CarrierAggregationType.SINGLE_CARRIER -> "单载波"
+            CarrierAggregationType.NONE -> "无服务"
+        }
+    },
     simIdentityTitle = "SIM 卡识别",
     simPhoneNumberLabel = "手机号码",
     simNumberUnavailable = "SIM 卡未写入号码",
@@ -525,6 +548,21 @@ val StringsZhTw: AppStrings = AppStrings(
     simSlotMeta = { slot, plmn, time -> "卡槽 $slot · PLMN $plmn · 更新於 $time" },
     signalQualityBadge = { q -> "訊號${StringsZhTw.qualityLabel(q)}" },
     mobileSpeedTitle = "行動數據即時速率",
+    caCardTitle = "載波聚合 (CA)",
+    caTotalBwLabel = "聚合總頻寬",
+    caBandComboLabel = "已識別頻段",
+    caIdleHint = "目前為單載波待機，產生下載流量時基帶將動態啟用 LTE-A / 5G-A",
+    caLimitedScellHint = "已透過系統公開介面讀取聚合頻寬；隱藏輔載波獨立頻點/PCI 需特權權限",
+    caTypeLabel = { t ->
+        when (t) {
+            CarrierAggregationType.NR_5G_A -> "5G-A (NR-CA)"
+            CarrierAggregationType.NR_NSA_ENDC -> "5G NSA (EN-DC)"
+            CarrierAggregationType.LTE_A_PRO -> "LTE-A Pro (4.5G)"
+            CarrierAggregationType.LTE_A -> "LTE-A (4G+)"
+            CarrierAggregationType.SINGLE_CARRIER -> "單載波"
+            CarrierAggregationType.NONE -> "無服務"
+        }
+    },
     simIdentityTitle = "SIM 卡識別",
     simPhoneNumberLabel = "手機號碼",
     simNumberUnavailable = "SIM 卡未寫入號碼",
@@ -757,6 +795,21 @@ val StringsEn: AppStrings = AppStrings(
     simSlotMeta = { slot, plmn, time -> "Slot $slot · PLMN $plmn · $time" },
     signalQualityBadge = { q -> StringsEn.qualityLabel(q) },
     mobileSpeedTitle = "Mobile Data Throughput",
+    caCardTitle = "Carrier Aggregation (CA)",
+    caTotalBwLabel = "Total BW",
+    caBandComboLabel = "Observed Bands",
+    caIdleHint = "Single carrier while idle; modem activates LTE-A / 5G-A dynamically during data transfer",
+    caLimitedScellHint = "Aggregated bandwidth read via public APIs; hidden SCell ARFCN/PCI requires privileged access",
+    caTypeLabel = { t ->
+        when (t) {
+            CarrierAggregationType.NR_5G_A -> "5G-A (NR-CA)"
+            CarrierAggregationType.NR_NSA_ENDC -> "5G NSA (EN-DC)"
+            CarrierAggregationType.LTE_A_PRO -> "LTE-A Pro (4.5G)"
+            CarrierAggregationType.LTE_A -> "LTE-A (4G+)"
+            CarrierAggregationType.SINGLE_CARRIER -> "Single Carrier"
+            CarrierAggregationType.NONE -> "No Service"
+        }
+    },
     simIdentityTitle = "SIM Identity",
     simPhoneNumberLabel = "Phone Number",
     simNumberUnavailable = "Not stored on SIM",
@@ -989,6 +1042,21 @@ val StringsJa: AppStrings = AppStrings(
     simSlotMeta = { slot, plmn, time -> "スロット $slot · PLMN $plmn · $time 更新" },
     signalQualityBadge = { q -> "電波: ${StringsJa.qualityLabel(q)}" },
     mobileSpeedTitle = "モバイル通信速度",
+    caCardTitle = "キャリアアグリゲーション (CA)",
+    caTotalBwLabel = "合計帯域幅",
+    caBandComboLabel = "検出バンド",
+    caIdleHint = "待機中は単一キャリアです。データ通信時に LTE-A / 5G-A が動的に有効化されます",
+    caLimitedScellHint = "公開 API から合計帯域幅を取得済（非公開 SCell の個別周波数・PCI には特権権限が必要）",
+    caTypeLabel = { t ->
+        when (t) {
+            CarrierAggregationType.NR_5G_A -> "5G-A (NR-CA)"
+            CarrierAggregationType.NR_NSA_ENDC -> "5G NSA (EN-DC)"
+            CarrierAggregationType.LTE_A_PRO -> "LTE-A Pro (4.5G)"
+            CarrierAggregationType.LTE_A -> "LTE-A (4G+)"
+            CarrierAggregationType.SINGLE_CARRIER -> "単一キャリア"
+            CarrierAggregationType.NONE -> "圏外"
+        }
+    },
     simIdentityTitle = "SIM 識別情報",
     simPhoneNumberLabel = "電話番号",
     simNumberUnavailable = "SIM に未登録",

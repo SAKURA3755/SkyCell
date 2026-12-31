@@ -13,6 +13,7 @@ import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
+import android.telephony.ServiceState
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
@@ -28,6 +29,7 @@ import com.signalmonitor.app.model.SimIdentityInfo
 import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.telephony.BandDecoder
+import com.signalmonitor.app.telephony.CarrierAggregationDecoder
 import com.signalmonitor.app.telephony.SimIdentityDecoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -39,8 +41,8 @@ import kotlin.coroutines.resume
 
 /**
  * Reads dual-SIM 4G LTE and 5G NR band & RF metrics via Android's SubscriptionManager,
- * subscription-scoped TelephonyManager, API 31+ TelephonyDisplayInfo callbacks, and TrafficStats.
- * Hardened with per-modem timeouts, parallel slot querying, and PLMN-isolated neighbor lists.
+ * subscription-scoped TelephonyManager, API 31+ TelephonyDisplayInfo & ServiceState callbacks
+ * (for non-root LTE-A / 5G-A carrier aggregation bandwidths), and TrafficStats.
  */
 class TelephonySignalRepository(private val context: Context) {
 
@@ -56,6 +58,7 @@ class TelephonySignalRepository(private val context: Context) {
     }
 
     private val overrideNetworkTypeBySubId = ConcurrentHashMap<Int, Int>()
+    private val cellBandwidthsBySubId = ConcurrentHashMap<Int, List<Int>>()
     private val registeredDisplayCallbacks = ConcurrentHashMap<Int, Any>()
 
     private var lastMobileRxBytes: Long = -1L
@@ -112,6 +115,7 @@ class TelephonySignalRepository(private val context: Context) {
             }
             registeredDisplayCallbacks.clear()
         }
+        cellBandwidthsBySubId.clear()
     }
 
     @SuppressLint("MissingPermission")
@@ -119,9 +123,18 @@ class TelephonySignalRepository(private val context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (registeredDisplayCallbacks.containsKey(subId)) return
         try {
-            val callback = object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
+            val callback = object : TelephonyCallback(),
+                TelephonyCallback.DisplayInfoListener,
+                TelephonyCallback.ServiceStateListener {
                 override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
                     overrideNetworkTypeBySubId[subId] = telephonyDisplayInfo.overrideNetworkType
+                }
+
+                override fun onServiceStateChanged(serviceState: ServiceState) {
+                    val bws = runCatching { serviceState.cellBandwidths.toList() }.getOrDefault(emptyList())
+                    if (bws.isNotEmpty()) {
+                        cellBandwidthsBySubId[subId] = bws
+                    }
                 }
             }
             subTm.registerTelephonyCallback(executor, callback)
@@ -228,12 +241,71 @@ class TelephonySignalRepository(private val context: Context) {
         val lteParams = matchedLteCell?.let { parseLteCell(it) }
             ?: subLteStrength?.let { buildLteFallbackFromStrength(it, plmn) }
 
-        val isLteCa = (lteParams?.bandwidthKHz ?: 0) > 20000 ||
-            lteCells.count {
-                it.isRegistered && matchesPlmn(it.cellIdentity.mccString, it.cellIdentity.mncString, subMcc, subMnc)
-            } > 1
+        val registeredLteBands = buildList {
+            val seenCells = HashSet<Pair<Int?, Int?>>()
+            lteParams?.band?.bandName?.let {
+                add(it)
+                seenCells.add(lteParams.pci to lteParams.earfcn)
+            }
+            lteCells
+                .filter {
+                    it !== matchedLteCell &&
+                        it.isRegistered &&
+                        matchesPlmn(it.cellIdentity.mccString, it.cellIdentity.mncString, subMcc, subMnc)
+                }
+                .forEach { cell ->
+                    val earfcn = cell.cellIdentity.earfcn.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                    val pci = cell.cellIdentity.pci.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                    if (seenCells.add(pci to earfcn)) {
+                        val bands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            cell.cellIdentity.bands.toList().filter { it > 0 }
+                        } else emptyList()
+                        BandDecoder.decodeLteBand(earfcn, bands)?.bandName?.let(::add)
+                    }
+                }
+        }
 
-        val generation = resolveRadioGeneration(
+        val registeredNrBands = buildList {
+            val seenCells = HashSet<Pair<Int?, Int?>>()
+            nrParams?.band?.bandName?.let {
+                add(it)
+                seenCells.add(nrParams.pci to nrParams.nrArfcn)
+            }
+            nrCells
+                .filter {
+                    val id = it.cellIdentity as CellIdentityNr
+                    it !== matchedNrCell &&
+                        it.isRegistered &&
+                        matchesPlmn(id.mccString, id.mncString, subMcc, subMnc)
+                }
+                .forEach { cell ->
+                    val id = cell.cellIdentity as CellIdentityNr
+                    val arfcn = id.nrarfcn.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                    val pci = id.pci.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                    if (seenCells.add(pci to arfcn)) {
+                        val bands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            id.bands.toList().filter { it > 0 }
+                        } else emptyList()
+                        BandDecoder.decodeNrBand(arfcn, bands)?.bandName?.let(::add)
+                    }
+                }
+        }
+
+        val serviceStateBandwidths = runCatching {
+            subTm.serviceState?.cellBandwidths?.toList().orEmpty()
+        }.getOrDefault(emptyList())
+        if (serviceStateBandwidths.isNotEmpty()) {
+            cellBandwidthsBySubId[sub.subscriptionId] = serviceStateBandwidths
+        }
+        val effectiveRawBandwidths = serviceStateBandwidths.ifEmpty {
+            cellBandwidthsBySubId[sub.subscriptionId].orEmpty()
+        }
+
+        val isLteCa = (lteParams?.bandwidthKHz ?: 0) > 20000 ||
+            registeredLteBands.size > 1 ||
+            effectiveRawBandwidths.count { it > 0 } > 1
+
+        val baseGeneration = resolveRadioGeneration(
             subId = sub.subscriptionId,
             subTm = subTm,
             hasNr = nrParams != null,
@@ -242,6 +314,16 @@ class TelephonySignalRepository(private val context: Context) {
             lteRegistered = matchedLteCell?.isRegistered == true,
             isLteCa = isLteCa
         )
+
+        val carrierAggregation = CarrierAggregationDecoder.resolve(
+            generation = baseGeneration,
+            overrideNetworkType = overrideNetworkTypeBySubId[sub.subscriptionId],
+            rawCellBandwidthsKHz = effectiveRawBandwidths,
+            fallbackLteBandwidthKHz = lteParams?.bandwidthKHz,
+            registeredLteBands = registeredLteBands,
+            registeredNrBands = registeredNrBands
+        )
+        val generation = CarrierAggregationDecoder.refineGeneration(baseGeneration, carrierAggregation)
 
         val primaryRsrp = when (generation) {
             RadioGeneration.NR_5G_A, RadioGeneration.NR_5G_SA, RadioGeneration.NR_5G_NSA ->
@@ -288,6 +370,7 @@ class TelephonySignalRepository(private val context: Context) {
             primaryRsrpDbm = primaryRsrp,
             quality = BandDecoder.classifyRsrp(primaryRsrp),
             simIdentity = simIdentity,
+            carrierAggregation = carrierAggregation,
             nrParams = nrParams,
             lteParams = lteParams,
             neighborCells = neighbors,

@@ -407,7 +407,7 @@ fun SettingsScreen(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "SkyCell v1.8.1",
+                                        text = "SkyCell v1.9.0",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

@@ -1,5 +1,7 @@
 package com.signalmonitor.app.telephony
 
+import com.signalmonitor.app.model.CarrierAggregationInfo
+import com.signalmonitor.app.model.CarrierAggregationType
 import com.signalmonitor.app.model.ImsiStatus
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
@@ -10,7 +12,7 @@ import com.signalmonitor.app.model.SimSignalSnapshot
 import kotlin.random.Random
 
 /**
- * Generates realistic dual-SIM 5G NR + 4G LTE snapshots for demo/preview mode
+ * Generates realistic dual-SIM 5G-A / 5G NSA + 4G LTE snapshots for demo/preview mode
  * (useful on emulators or devices without dual SIM / location permissions).
  */
 class DemoSignalProvider {
@@ -24,7 +26,7 @@ class DemoSignalProvider {
     fun nextSnapshots(): Pair<SimSignalSnapshot, SimSignalSnapshot> {
         val now = System.currentTimeMillis()
 
-        // SIM 1: 5G SA on n78 (3500 MHz, NR-ARFCN 633984) + LTE B3 neighbor/fallback
+        // SIM 1: 5G-A (NR-CA 2CC: 100 + 100 = 200 MHz on n78) + LTE B3 fallback
         val sim1Rsrp = (-85..-78).random()
         val sim1Rsrq = (-11..-8).random()
         val sim1Sinr = (16..24).random()
@@ -44,7 +46,7 @@ class DemoSignalProvider {
             isDefaultDataSim = true,
             isDefaultVoiceSim = true,
             isRoaming = false,
-            generation = RadioGeneration.NR_5G_SA,
+            generation = RadioGeneration.NR_5G_A,
             signalLevel = 4,
             primaryRsrpDbm = sim1Rsrp,
             quality = BandDecoder.classifyRsrp(sim1Rsrp),
@@ -58,6 +60,14 @@ class DemoSignalProvider {
                 homeOperatorName = "中国电信",
                 simCountryIso = "CN",
                 hasPhoneNumberPermission = true
+            ),
+            carrierAggregation = CarrierAggregationInfo(
+                type = CarrierAggregationType.NR_5G_A,
+                isActive = true,
+                carrierCount = 2,
+                bandwidthsKHz = listOf(100_000, 100_000),
+                totalBandwidthKHz = 200_000,
+                bandComboLabels = listOf("n78", "n78")
             ),
             nrParams = NrCellParams(
                 band = nrBand1,
@@ -107,7 +117,7 @@ class DemoSignalProvider {
             lastUpdatedMillis = now
         )
 
-        // SIM 2: 5G NSA (EN-DC) with 4G LTE B40 + 5G NR n41 (2600 MHz)
+        // SIM 2: 5G NSA (EN-DC) with 4G LTE B40 (20MHz) + 5G NR n41 (100MHz)
         val sim2LteRsrp = (-98..-91).random()
         val sim2NrRsrp = (-95..-88).random()
         val sim2Sinr = (8..15).random()
@@ -141,6 +151,14 @@ class DemoSignalProvider {
                 homeOperatorName = "中国移动",
                 simCountryIso = "CN",
                 hasPhoneNumberPermission = true
+            ),
+            carrierAggregation = CarrierAggregationInfo(
+                type = CarrierAggregationType.NR_NSA_ENDC,
+                isActive = true,
+                carrierCount = 2,
+                bandwidthsKHz = listOf(20_000, 100_000),
+                totalBandwidthKHz = 120_000,
+                bandComboLabels = listOf("B40", "n41")
             ),
             nrParams = NrCellParams(
                 band = nrBand2,

@@ -86,6 +86,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.signalmonitor.app.gnss.GnssDecoder
+import com.signalmonitor.app.model.CarrierAggregationInfo
+import com.signalmonitor.app.model.CarrierAggregationType
 import com.signalmonitor.app.model.ImsiStatus
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
@@ -97,6 +99,7 @@ import com.signalmonitor.app.model.SimSignalSnapshot
 import com.signalmonitor.app.model.TrafficSpeed
 import com.signalmonitor.app.model.WifiScanSnapshot
 import com.signalmonitor.app.telephony.BandDecoder
+import com.signalmonitor.app.telephony.CarrierAggregationDecoder
 import com.signalmonitor.app.telephony.SimIdentityDecoder
 import com.signalmonitor.app.ui.SignalViewModel
 import com.signalmonitor.app.ui.components.CleanCard
@@ -502,11 +505,25 @@ private fun SimTelemetryPage(
                 }
             }
 
+            if (sim.carrierAggregation.type != CarrierAggregationType.NONE) {
+                item(key = "ca_${sim.slotIndex}", contentType = "ca") {
+                    Box(
+                        modifier = Modifier.hyperOsCardMotion(
+                            listState = listState,
+                            itemIndex = 1,
+                            overscrollState = overscrollState
+                        )
+                    ) {
+                        CarrierAggregationCard(ca = sim.carrierAggregation)
+                    }
+                }
+            }
+
             item(key = "identity_${sim.slotIndex}", contentType = "identity") {
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 1,
+                        itemIndex = 2,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -523,7 +540,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 2,
+                        itemIndex = 3,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -535,7 +552,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 3,
+                        itemIndex = 4,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -551,7 +568,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 4,
+                        itemIndex = 5,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -568,7 +585,7 @@ private fun SimTelemetryPage(
                     Box(
                         modifier = Modifier.hyperOsCardMotion(
                             listState = listState,
-                            itemIndex = 5,
+                            itemIndex = 6,
                             overscrollState = overscrollState
                         )
                     ) {
@@ -580,6 +597,156 @@ private fun SimTelemetryPage(
 
         item(key = "bottom_spacer_${sim.slotIndex}", contentType = "spacer") {
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+/**
+ * Clean minimalist Carrier Aggregation (LTE-A / LTE-A Pro / 5G-A / EN-DC) card:
+ * Displays active CA mode, CC count, per-carrier bandwidth pills + total aggregated MHz,
+ * and observed band combinations using official non-root Android APIs.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CarrierAggregationCard(ca: CarrierAggregationInfo) {
+    val strings = LocalAppStrings.current
+    val accentTint = when (ca.type) {
+        CarrierAggregationType.NR_5G_A -> MaterialTheme.colorScheme.primary
+        CarrierAggregationType.NR_NSA_ENDC,
+        CarrierAggregationType.LTE_A_PRO,
+        CarrierAggregationType.LTE_A -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    CleanCard {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header: Title + active CA status tag (e.g. "5G-A (NR-CA) · 2CC")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (ca.isActive) accentTint
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            )
+                    )
+                    Text(
+                        text = strings.caCardTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                val badgeText = if (ca.isActive && ca.carrierCount < 2) {
+                    strings.caTypeLabel(ca.type)
+                } else {
+                    "${strings.caTypeLabel(ca.type)} · ${ca.ccLabel}"
+                }
+                CleanTag(
+                    text = badgeText,
+                    tint = accentTint,
+                    backgroundAlpha = if (ca.isActive) 0.12f else 0.07f
+                )
+            }
+
+            // Per-carrier bandwidth chain + aggregated total (e.g. 100 MHz + 60 MHz = 160 MHz)
+            if (ca.bandwidthsKHz.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ca.bandwidthsKHz.forEachIndexed { idx, bwKHz ->
+                            if (idx > 0) {
+                                Text(
+                                    text = "+",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                            }
+                            CleanOutlineTag(
+                                text = CarrierAggregationDecoder.formatBandwidthMHz(bwKHz),
+                                contentColor = if (idx == 0) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    accentTint
+                                }
+                            )
+                        }
+                    }
+
+                    if (ca.totalBandwidthKHz > 0) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = strings.caTotalBwLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = CarrierAggregationDecoder.formatBandwidthMHz(ca.totalBandwidthKHz),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (ca.isActive) accentTint else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Observed registered band combination row (e.g. "B40 + n41" or "n78 + n78")
+            val comboText = CarrierAggregationDecoder.formatBandCombo(ca.bandComboLabels)
+            if (comboText != null) {
+                CleanDivider(alpha = 0.4f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.caBandComboLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = comboText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Calm explanatory caption (idle 1CC vs active CA with hidden SCell boundary)
+            val hintText = when {
+                ca.type == CarrierAggregationType.SINGLE_CARRIER -> strings.caIdleHint
+                ca.isActive && ca.bandComboLabels.size < ca.carrierCount -> strings.caLimitedScellHint
+                else -> null
+            }
+            if (hintText != null) {
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                )
+            }
         }
     }
 }

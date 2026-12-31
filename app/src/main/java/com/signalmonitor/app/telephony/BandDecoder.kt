@@ -282,6 +282,15 @@ object BandDecoder {
             appendLine(parts.joinToString(" | "))
         }
         appendLine("RSRP: ${sim.primaryRsrpDbm?.let { "$it dBm" } ?: "--"} ($qualityText)")
+        val ca = sim.carrierAggregation
+        if (ca.type != com.signalmonitor.app.model.CarrierAggregationType.NONE) {
+            val caParts = buildList {
+                add("${strings.caTypeLabel(ca.type)} (${ca.ccLabel})")
+                CarrierAggregationDecoder.formatBandwidthSummary(ca)?.let(::add)
+                CarrierAggregationDecoder.formatBandCombo(ca.bandComboLabels)?.let(::add)
+            }
+            appendLine("${strings.caCardTitle}: ${caParts.joinToString(" | ")}")
+        }
         sim.nrParams?.let { nr ->
             appendLine()
             appendLine("[${strings.nrCardTitle}]")
