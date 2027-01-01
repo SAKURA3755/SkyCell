@@ -86,9 +86,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.signalmonitor.app.gnss.GnssDecoder
-import com.signalmonitor.app.model.CarrierAggregationInfo
-import com.signalmonitor.app.model.CarrierAggregationType
 import com.signalmonitor.app.model.ImsiStatus
+import com.signalmonitor.app.model.LayerCarrierAggregation
 import com.signalmonitor.app.model.LteCellParams
 import com.signalmonitor.app.model.NeighborCellInfo
 import com.signalmonitor.app.model.NrCellParams
@@ -505,25 +504,11 @@ private fun SimTelemetryPage(
                 }
             }
 
-            if (sim.carrierAggregation.type != CarrierAggregationType.NONE) {
-                item(key = "ca_${sim.slotIndex}", contentType = "ca") {
-                    Box(
-                        modifier = Modifier.hyperOsCardMotion(
-                            listState = listState,
-                            itemIndex = 1,
-                            overscrollState = overscrollState
-                        )
-                    ) {
-                        CarrierAggregationCard(ca = sim.carrierAggregation)
-                    }
-                }
-            }
-
             item(key = "identity_${sim.slotIndex}", contentType = "identity") {
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 2,
+                        itemIndex = 1,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -540,7 +525,7 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 3,
+                        itemIndex = 2,
                         overscrollState = overscrollState
                     )
                 ) {
@@ -552,12 +537,13 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 4,
+                        itemIndex = 3,
                         overscrollState = overscrollState
                     )
                 ) {
                     NrBandParametersCard(
                         nrParams = sim.nrParams,
+                        nrCa = sim.carrierAggregation.nrCa,
                         generation = sim.generation,
                         onOpenGlossary = onOpenGlossary
                     )
@@ -568,12 +554,13 @@ private fun SimTelemetryPage(
                 Box(
                     modifier = Modifier.hyperOsCardMotion(
                         listState = listState,
-                        itemIndex = 5,
+                        itemIndex = 4,
                         overscrollState = overscrollState
                     )
                 ) {
                     LteBandParametersCard(
                         lteParams = sim.lteParams,
+                        lteCa = sim.carrierAggregation.lteCa,
                         isNsaAnchor = sim.generation == RadioGeneration.NR_5G_NSA,
                         onOpenGlossary = onOpenGlossary
                     )
@@ -585,7 +572,7 @@ private fun SimTelemetryPage(
                     Box(
                         modifier = Modifier.hyperOsCardMotion(
                             listState = listState,
-                            itemIndex = 6,
+                            itemIndex = 5,
                             overscrollState = overscrollState
                         )
                     ) {
@@ -597,156 +584,6 @@ private fun SimTelemetryPage(
 
         item(key = "bottom_spacer_${sim.slotIndex}", contentType = "spacer") {
             Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-}
-
-/**
- * Clean minimalist Carrier Aggregation (LTE-A / LTE-A Pro / 5G-A / EN-DC) card:
- * Displays active CA mode, CC count, per-carrier bandwidth pills + total aggregated MHz,
- * and observed band combinations using official non-root Android APIs.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CarrierAggregationCard(ca: CarrierAggregationInfo) {
-    val strings = LocalAppStrings.current
-    val accentTint = when (ca.type) {
-        CarrierAggregationType.NR_5G_A -> MaterialTheme.colorScheme.primary
-        CarrierAggregationType.NR_NSA_ENDC,
-        CarrierAggregationType.LTE_A_PRO,
-        CarrierAggregationType.LTE_A -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    CleanCard {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Header: Title + active CA status tag (e.g. "5G-A (NR-CA) · 2CC")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (ca.isActive) accentTint
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            )
-                    )
-                    Text(
-                        text = strings.caCardTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                val badgeText = if (ca.isActive && ca.carrierCount < 2) {
-                    strings.caTypeLabel(ca.type)
-                } else {
-                    "${strings.caTypeLabel(ca.type)} · ${ca.ccLabel}"
-                }
-                CleanTag(
-                    text = badgeText,
-                    tint = accentTint,
-                    backgroundAlpha = if (ca.isActive) 0.12f else 0.07f
-                )
-            }
-
-            // Per-carrier bandwidth chain + aggregated total (e.g. 100 MHz + 60 MHz = 160 MHz)
-            if (ca.bandwidthsKHz.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        ca.bandwidthsKHz.forEachIndexed { idx, bwKHz ->
-                            if (idx > 0) {
-                                Text(
-                                    text = "+",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.align(Alignment.CenterVertically)
-                                )
-                            }
-                            CleanOutlineTag(
-                                text = CarrierAggregationDecoder.formatBandwidthMHz(bwKHz),
-                                contentColor = if (idx == 0) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    accentTint
-                                }
-                            )
-                        }
-                    }
-
-                    if (ca.totalBandwidthKHz > 0) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = strings.caTotalBwLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = CarrierAggregationDecoder.formatBandwidthMHz(ca.totalBandwidthKHz),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (ca.isActive) accentTint else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Observed registered band combination row (e.g. "B40 + n41" or "n78 + n78")
-            val comboText = CarrierAggregationDecoder.formatBandCombo(ca.bandComboLabels)
-            if (comboText != null) {
-                CleanDivider(alpha = 0.4f)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.caBandComboLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = comboText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            // Calm explanatory caption (idle 1CC vs active CA with hidden SCell boundary)
-            val hintText = when {
-                ca.type == CarrierAggregationType.SINGLE_CARRIER -> strings.caIdleHint
-                ca.isActive && ca.bandComboLabels.size < ca.carrierCount -> strings.caLimitedScellHint
-                else -> null
-            }
-            if (hintText != null) {
-                Text(
-                    text = hintText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                )
-            }
         }
     }
 }
@@ -1238,23 +1075,39 @@ private fun HeroSignalCard(
                 }
             }
 
-            // Band summary outline tags (zero clunky AssistChip chrome)
+            // Band summary outline tags (show >= 2CC inline; hide CA when 1CC or unrecognized)
             if (sim.nrParams?.band != null || sim.lteParams?.band != null) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     sim.nrParams?.band?.let { band ->
+                        val nrCa = sim.carrierAggregation.nrCa
+                        val nrCombo = nrCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+                        val nrBwChain = nrCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
+                        val tagText = when {
+                            nrCombo != null && nrBwChain != null -> "5G $nrCombo · $nrBwChain"
+                            nrCombo != null -> "5G $nrCombo · ${nrCa.ccLabel} · ${BandDecoder.formatFrequency(sim.nrParams.frequencyMHz)}"
+                            else -> "5G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.nrParams.frequencyMHz)}"
+                        }
                         CleanOutlineTag(
-                            text = "5G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.nrParams.frequencyMHz)}",
+                            text = tagText,
                             contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     sim.lteParams?.band?.let { band ->
+                        val lteCa = sim.carrierAggregation.lteCa
+                        val lteCombo = lteCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+                        val lteBwChain = lteCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
                         val bw = sim.lteParams.bandwidthMHzLabel
                         val bwSuffix = if (bw != "--") " · $bw" else ""
+                        val tagText = when {
+                            lteCombo != null && lteBwChain != null -> "4G $lteCombo · $lteBwChain"
+                            lteCombo != null -> "4G $lteCombo · ${lteCa.ccLabel} · ${BandDecoder.formatFrequency(sim.lteParams.downlinkFreqMHz)}$bwSuffix"
+                            else -> "4G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.lteParams.downlinkFreqMHz)}$bwSuffix"
+                        }
                         CleanOutlineTag(
-                            text = "4G ${band.bandName} · ${band.duplexMode} · ${BandDecoder.formatFrequency(sim.lteParams.downlinkFreqMHz)}$bwSuffix",
+                            text = tagText,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1331,10 +1184,14 @@ private fun TrafficSpeedRow(trafficSpeedFlow: StateFlow<TrafficSpeed>) {
 @Composable
 private fun NrBandParametersCard(
     nrParams: NrCellParams?,
+    nrCa: LayerCarrierAggregation?,
     generation: RadioGeneration,
     onOpenGlossary: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val caBandCombo = nrCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+    val caBwChain = nrCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
+
     CleanCard {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1354,8 +1211,12 @@ private fun NrBandParametersCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val bandTag = nrParams?.band?.let { "${it.bandName} · ${it.duplexMode}" }
-                        ?: if (nrParams != null) strings.nrActiveBadge else strings.notCampedBadge
+                    val bandTag = when {
+                        caBandCombo != null && nrCa != null -> "$caBandCombo · ${nrCa.ccLabel}"
+                        nrParams?.band != null -> "${nrParams.band.bandName} · ${nrParams.band.duplexMode}"
+                        nrParams != null -> strings.nrActiveBadge
+                        else -> strings.notCampedBadge
+                    }
                     CleanTag(
                         text = bandTag,
                         tint = if (nrParams != null) {
@@ -1416,15 +1277,15 @@ private fun NrBandParametersCard(
                 CleanDivider(alpha = 0.45f)
 
                 val bandText = nrParams.band?.let { "${it.bandName} · ${it.commonName}" } ?: "--"
-                val extraBands = if (nrParams.reportedBands.size > 1) {
-                    nrParams.reportedBands.joinToString(" + ") { "n$it" }
-                } else null
 
                 CleanKeyValueGrid(
                     items = buildList {
-                        add(strings.labelBand5g to (extraBands ?: bandText))
+                        add(strings.labelBand5g to (caBandCombo ?: bandText))
                         add(strings.labelCenterFreq to BandDecoder.formatFrequency(nrParams.frequencyMHz))
                         add(strings.labelNrArfcn to (nrParams.nrArfcn?.toString() ?: "--"))
+                        if (caBwChain != null) {
+                            add(strings.labelBandwidth to caBwChain)
+                        }
                         add(strings.labelDuplex to (nrParams.band?.duplexMode ?: "--"))
                         add(strings.labelPci to (nrParams.pci?.toString() ?: "--"))
                         add(strings.labelTac to (nrParams.tac?.toString() ?: "--"))
@@ -1444,10 +1305,14 @@ private fun NrBandParametersCard(
 @Composable
 private fun LteBandParametersCard(
     lteParams: LteCellParams?,
+    lteCa: LayerCarrierAggregation?,
     isNsaAnchor: Boolean,
     onOpenGlossary: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val caBandCombo = lteCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+    val caBwChain = lteCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
+
     CleanCard {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -1467,8 +1332,12 @@ private fun LteBandParametersCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val bandTag = lteParams?.band?.let { "${it.bandName} · ${it.duplexMode}" }
-                        ?: if (lteParams != null) strings.lteActiveBadge else strings.notCampedBadge
+                    val bandTag = when {
+                        caBandCombo != null && lteCa != null -> "$caBandCombo · ${lteCa.ccLabel}"
+                        lteParams?.band != null -> "${lteParams.band.bandName} · ${lteParams.band.duplexMode}"
+                        lteParams != null -> strings.lteActiveBadge
+                        else -> strings.notCampedBadge
+                    }
                     CleanTag(
                         text = bandTag,
                         tint = if (lteParams != null) {
@@ -1543,10 +1412,10 @@ private fun LteBandParametersCard(
 
                 CleanKeyValueGrid(
                     items = listOf(
-                        strings.labelBand4g to bandText,
+                        strings.labelBand4g to (caBandCombo ?: bandText),
                         strings.labelDownlinkFreq to BandDecoder.formatFrequency(lteParams.downlinkFreqMHz),
                         strings.labelEarfcn to (lteParams.earfcn?.toString() ?: "--"),
-                        strings.labelBandwidth to lteParams.bandwidthMHzLabel,
+                        strings.labelBandwidth to (caBwChain ?: lteParams.bandwidthMHzLabel),
                         strings.labelPci to (lteParams.pci?.toString() ?: "--"),
                         strings.labelTac to (lteParams.tac?.toString() ?: "--"),
                         strings.labelEnbSector to enbText,

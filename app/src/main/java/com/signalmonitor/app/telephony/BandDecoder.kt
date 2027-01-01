@@ -282,27 +282,33 @@ object BandDecoder {
             appendLine(parts.joinToString(" | "))
         }
         appendLine("RSRP: ${sim.primaryRsrpDbm?.let { "$it dBm" } ?: "--"} ($qualityText)")
-        val ca = sim.carrierAggregation
-        if (ca.type != com.signalmonitor.app.model.CarrierAggregationType.NONE) {
-            val caParts = buildList {
-                add("${strings.caTypeLabel(ca.type)} (${ca.ccLabel})")
-                CarrierAggregationDecoder.formatBandwidthSummary(ca)?.let(::add)
-                CarrierAggregationDecoder.formatBandCombo(ca.bandComboLabels)?.let(::add)
-            }
-            appendLine("${strings.caCardTitle}: ${caParts.joinToString(" | ")}")
-        }
         sim.nrParams?.let { nr ->
+            val nrCa = sim.carrierAggregation.nrCa
+            val nrBandDisplay = nrCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+                ?: nr.band?.let { "${it.bandName} (${it.duplexMode}, ${it.commonName})" }
+                ?: "--"
+            val nrBwChain = nrCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
             appendLine()
             appendLine("[${strings.nrCardTitle}]")
-            appendLine("${strings.labelBand5g}: ${nr.band?.let { "${it.bandName} (${it.duplexMode}, ${it.commonName})" } ?: "--"}")
+            val nrHeaderParts = buildList {
+                add("${strings.labelBand5g}: $nrBandDisplay" + (nrCa?.let { " (${it.ccLabel})" } ?: ""))
+                nrBwChain?.let { add("${strings.labelBandwidth}: $it") }
+            }
+            appendLine(nrHeaderParts.joinToString(" | "))
             appendLine("${strings.labelNrArfcn}: ${nr.nrArfcn ?: "--"} | ${strings.labelCenterFreq}: ${formatFrequency(nr.frequencyMHz)}")
             appendLine("SS-RSRP: ${nr.ssRsrpDbm ?: "--"} dBm | SS-RSRQ: ${nr.ssRsrqDb ?: "--"} dB | SS-SINR: ${nr.ssSinrDb ?: "--"} dB")
             appendLine("PCI: ${nr.pci ?: "--"} | TAC: ${nr.tac ?: "--"} | gNodeB: ${nr.gNodeBId ?: "--"} | NCI: ${nr.nci ?: "--"}")
         }
         sim.lteParams?.let { lte ->
+            val lteCa = sim.carrierAggregation.lteCa
+            val lteBandDisplay = lteCa?.let { CarrierAggregationDecoder.formatBandComboCompact(it.bandLabels) }
+                ?: lte.band?.let { "${it.bandName} (${it.duplexMode}, ${it.commonName})" }
+                ?: "--"
+            val lteBwDisplay = lteCa?.let { CarrierAggregationDecoder.formatBandwidthChain(it.bandwidthsKHz) }
+                ?: lte.bandwidthMHzLabel
             appendLine()
             appendLine("[${strings.lteCardTitle}]")
-            appendLine("${strings.labelBand4g}: ${lte.band?.let { "${it.bandName} (${it.duplexMode}, ${it.commonName})" } ?: "--"} | ${strings.labelBandwidth}: ${lte.bandwidthMHzLabel}")
+            appendLine("${strings.labelBand4g}: $lteBandDisplay" + (lteCa?.let { " (${it.ccLabel})" } ?: "") + " | ${strings.labelBandwidth}: $lteBwDisplay")
             appendLine("${strings.labelEarfcn}: ${lte.earfcn ?: "--"} | ${strings.labelDownlinkFreq}: ${formatFrequency(lte.downlinkFreqMHz)}")
             appendLine("RSRP: ${lte.rsrpDbm ?: "--"} dBm | RSRQ: ${lte.rsrqDb ?: "--"} dB | SINR: ${lte.rssnrDb ?: "--"} dB | RSSI: ${lte.rssiDbm ?: "--"} dBm")
             appendLine("PCI: ${lte.pci ?: "--"} | TAC: ${lte.tac ?: "--"} | eNodeB/Sector: ${lte.eNodeBId ?: "--"}/${lte.sectorId ?: "--"} | TA: ${lte.timingAdvance ?: "--"} (${formatDistance(lte.estimatedDistanceMeters)})")

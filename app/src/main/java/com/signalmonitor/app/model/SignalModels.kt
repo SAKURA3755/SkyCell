@@ -162,7 +162,24 @@ enum class CarrierAggregationType {
 }
 
 /**
- * Aggregated carrier bandwidths, CC count, and observed registered band combination.
+ * Per-RAT (4G LTE or 5G NR) multi-carrier aggregation summary.
+ * Only created when >= 2CC is confirmed; null for 1CC or unrecognized states.
+ */
+@Immutable
+data class LayerCarrierAggregation(
+    val carrierCount: Int,
+    val bandLabels: List<String> = emptyList(),
+    val bandwidthsKHz: List<Int> = emptyList()
+) {
+    val ccLabel: String
+        get() = "${carrierCount}CC"
+
+    val totalBandwidthKHz: Int
+        get() = bandwidthsKHz.sum()
+}
+
+/**
+ * Aggregated carrier bandwidths, CC count, and per-layer (LTE / NR) 2CC+ summaries.
  */
 @Immutable
 data class CarrierAggregationInfo(
@@ -171,10 +188,15 @@ data class CarrierAggregationInfo(
     val carrierCount: Int = 0,
     val bandwidthsKHz: List<Int> = emptyList(),
     val totalBandwidthKHz: Int = 0,
-    val bandComboLabels: List<String> = emptyList()
+    val bandComboLabels: List<String> = emptyList(),
+    val lteCa: LayerCarrierAggregation? = null,
+    val nrCa: LayerCarrierAggregation? = null
 ) {
     val ccLabel: String
         get() = if (carrierCount > 0) "${carrierCount}CC" else "--"
+
+    val hasMultiCarrier: Boolean
+        get() = lteCa != null || nrCa != null
 }
 
 /**

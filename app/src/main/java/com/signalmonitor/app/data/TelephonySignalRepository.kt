@@ -132,9 +132,7 @@ class TelephonySignalRepository(private val context: Context) {
 
                 override fun onServiceStateChanged(serviceState: ServiceState) {
                     val bws = runCatching { serviceState.cellBandwidths.toList() }.getOrDefault(emptyList())
-                    if (bws.isNotEmpty()) {
-                        cellBandwidthsBySubId[subId] = bws
-                    }
+                    cellBandwidthsBySubId[subId] = bws
                 }
             }
             subTm.registerTelephonyCallback(executor, callback)
@@ -291,13 +289,12 @@ class TelephonySignalRepository(private val context: Context) {
                 }
         }
 
-        val serviceStateBandwidths = runCatching {
-            subTm.serviceState?.cellBandwidths?.toList().orEmpty()
-        }.getOrDefault(emptyList())
-        if (serviceStateBandwidths.isNotEmpty()) {
-            cellBandwidthsBySubId[sub.subscriptionId] = serviceStateBandwidths
-        }
-        val effectiveRawBandwidths = serviceStateBandwidths.ifEmpty {
+        val liveServiceState = runCatching { subTm.serviceState }.getOrNull()
+        val effectiveRawBandwidths = if (liveServiceState != null) {
+            val liveBws = runCatching { liveServiceState.cellBandwidths.toList() }.getOrDefault(emptyList())
+            cellBandwidthsBySubId[sub.subscriptionId] = liveBws
+            liveBws
+        } else {
             cellBandwidthsBySubId[sub.subscriptionId].orEmpty()
         }
 
@@ -309,6 +306,7 @@ class TelephonySignalRepository(private val context: Context) {
             subId = sub.subscriptionId,
             subTm = subTm,
             hasNr = nrParams != null,
+            hasActiveNr = matchedNrCell?.isRegistered == true || subNrStrength != null,
             hasLte = lteParams != null,
             nrRegistered = matchedNrCell?.isRegistered == true,
             lteRegistered = matchedLteCell?.isRegistered == true,
@@ -699,6 +697,7 @@ class TelephonySignalRepository(private val context: Context) {
         subId: Int,
         subTm: TelephonyManager,
         hasNr: Boolean,
+        hasActiveNr: Boolean,
         hasLte: Boolean,
         nrRegistered: Boolean,
         lteRegistered: Boolean,
@@ -713,7 +712,7 @@ class TelephonySignalRepository(private val context: Context) {
                     return RadioGeneration.NR_5G_NSA
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO ->
-                    if (!hasNr) return RadioGeneration.LTE_4G_PLUS
+                    if (!nrRegistered) return RadioGeneration.LTE_4G_PLUS
             }
         }
 
@@ -727,11 +726,13 @@ class TelephonySignalRepository(private val context: Context) {
             networkType == TelephonyManager.NETWORK_TYPE_NR -> {
                 if (lteRegistered && !nrRegistered) RadioGeneration.NR_5G_NSA else RadioGeneration.NR_5G_SA
             }
-            hasNr && hasLte -> RadioGeneration.NR_5G_NSA
-            hasNr -> RadioGeneration.NR_5G_SA
+            hasActiveNr && hasLte -> RadioGeneration.NR_5G_NSA
+            hasActiveNr -> RadioGeneration.NR_5G_SA
             networkType == TelephonyManager.NETWORK_TYPE_LTE -> {
                 if (isLteCa) RadioGeneration.LTE_4G_PLUS else RadioGeneration.LTE_4G
             }
+            hasNr && hasLte -> RadioGeneration.NR_5G_NSA
+            hasNr -> RadioGeneration.NR_5G_SA
             hasLte -> RadioGeneration.LTE_4G
             networkType == TelephonyManager.NETWORK_TYPE_UNKNOWN -> RadioGeneration.NO_SERVICE
             else -> RadioGeneration.OTHER
